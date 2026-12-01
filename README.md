@@ -1,8 +1,8 @@
 <div align="center">
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/dsh-data-quality-hero-zh-dark.webp">
-  <img src="docs/assets/dsh-data-quality-hero-zh-light.webp" width="100%" alt="dsh-data-quality 六维 DAMA 雷达：completeness 96.7%、uniqueness 90.0%、validity 91.4%、consistency 87.9%、timeliness 100.0%，accuracy 在未声明 schema 时为未判定（虚线轴，不填值）；底部为确定性 reportKey 格式 17 位 UTC 时间戳-profile-8 位指纹">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/PerryLink/dsh-data-quality/main/docs/assets/dsh-data-quality-hero-zh-dark.webp">
+  <img src="https://raw.githubusercontent.com/PerryLink/dsh-data-quality/main/docs/assets/dsh-data-quality-hero-zh-light.webp" width="100%" alt="dsh-data-quality 六维 DAMA 雷达：completeness 96.7%、uniqueness 90.0%、validity 91.4%、consistency 87.9%、timeliness 100.0%，accuracy 在未声明 schema 时为未判定（虚线轴，不填值）；底部为确定性 reportKey 格式 17 位 UTC 时间戳-profile-8 位指纹">
 </picture>
 
 # dsh-data-quality
@@ -40,15 +40,15 @@ dsh plugin --profile <name> add dsh-data-quality
 
 ## 它是什么
 
-![dsh-data-quality 真实终端运行](docs/assets/dsh-data-quality-demo.gif)
+![dsh-data-quality 真实终端运行](https://raw.githubusercontent.com/PerryLink/dsh-data-quality/main/docs/assets/dsh-data-quality-demo.gif)
 
 *本仓库一次真实运行的动图回放。*
 
 给模型一份 CSV，`dsh-data-quality` 先把它读成结构化数据集，再用纯函数算出你应该知道的一切：多少行多少列、哪些列是混合类型、缺了多少、重复了多少、数值分布和离群点长什么样，最后给出一张 DAMA 六维计分卡。清洗和核查都用声明式规则表达，跑完把报告写进 `data_quality` 存储域并返回一个 `reportKey`——模型看到的每个数字都能凭这个键回查，而不是由模型自己"感觉"出来。所有计算都是 harness 进程内的 TypeScript：无网络、无凭据、无外部进程、无模型调用。
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/dsh-data-quality-flow-v5-dark.svg">
-  <img src="docs/assets/dsh-data-quality-flow-v5-light.svg" width="100%" alt="dsh-data-quality 结构：一份只读数据集（.csv/.tsv/.json/.jsonl，maxRows 200000、maxFileSizeMB 64）扇出到 profile / clean / verify 三台确定性引擎；clean 另写 clean-diff 前后画像，清洗后的表又是 verify 的输入；三路运行汇入 data_quality 域的报告账本，键为确定性 reportKey；底部回查环用 verifyCitations 把引用数字对回快照，状态为 verified / mismatch / not-found / unverifiable">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/PerryLink/dsh-data-quality/main/docs/assets/dsh-data-quality-flow-v5-dark.svg">
+  <img src="https://raw.githubusercontent.com/PerryLink/dsh-data-quality/main/docs/assets/dsh-data-quality-flow-v5-light.svg" width="100%" alt="dsh-data-quality 结构：一份只读数据集（.csv/.tsv/.json/.jsonl，maxRows 200000、maxFileSizeMB 64）扇出到 profile / clean / verify 三台确定性引擎；clean 另写 clean-diff 前后画像，清洗后的表又是 verify 的输入；三路运行汇入 data_quality 域的报告账本，键为确定性 reportKey；底部回查环用 verifyCitations 把引用数字对回快照，状态为 verified / mismatch / not-found / unverifiable">
 </picture>
 
 ## 三步上手
@@ -210,8 +210,8 @@ isError=true; error.message=rule 0: unknown column "nope" (columns: fund_code, f
 ## 实测数据
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/dsh-data-quality-evidence-zh-dark.webp">
-  <img src="docs/assets/dsh-data-quality-evidence-zh-light.webp" width="100%" alt="dsh-data-quality 六维 DAMA 计分卡条形图：completeness 96.7%、uniqueness 90.0%、validity 91.4%、consistency 87.9%、timeliness 100.0%；accuracy 未判定">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/PerryLink/dsh-data-quality/main/docs/assets/dsh-data-quality-evidence-zh-dark.webp">
+  <img src="https://raw.githubusercontent.com/PerryLink/dsh-data-quality/main/docs/assets/dsh-data-quality-evidence-zh-light.webp" width="100%" alt="dsh-data-quality 六维 DAMA 计分卡条形图：completeness 96.7%、uniqueness 90.0%、validity 91.4%、consistency 87.9%、timeliness 100.0%；accuracy 未判定">
 </picture>
 
 在自带 fixture `fixtures/dirty-fund-holdings.csv`（10 行 × 6 列）上跑出的实测读数：completeness 96.7% · uniqueness 90.0% · validity 91.4% · consistency 87.9% · timeliness 100.0%，加权总分 93.2%；第六维 accuracy 在未声明 schema 时报告 undetermined（用 `industryPreset` 注入预期列才会可判定）。这不是准确率基准，而是同一份脏数据上可复算的确定性读数——数据出自 `docs/assets/dsh-data-quality-evidence.png` 记录的实测运行（本仓自带引擎跑自带 fixture，generatedAt 2026-10-09 UTC），可用 `node scripts/loader-runner.mjs` 复现（无需 API key）。

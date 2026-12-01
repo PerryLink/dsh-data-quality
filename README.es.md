@@ -1,8 +1,8 @@
 <div align="center">
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/dsh-data-quality-hero-en-dark.webp">
-  <img src="docs/assets/dsh-data-quality-hero-en-light.webp" width="100%" alt="Radar DAMA de seis ejes de dsh-data-quality: completeness 96.7%, uniqueness 90.0%, validity 91.4%, consistency 87.9%, timeliness 100.0% y accuracy sin determinar cuando no se declara un schema (eje discontinuo, sin valor); abajo, el formato determinista del reportKey">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/PerryLink/dsh-data-quality/main/docs/assets/dsh-data-quality-hero-en-dark.webp">
+  <img src="https://raw.githubusercontent.com/PerryLink/dsh-data-quality/main/docs/assets/dsh-data-quality-hero-en-light.webp" width="100%" alt="Radar DAMA de seis ejes de dsh-data-quality: completeness 96.7%, uniqueness 90.0%, validity 91.4%, consistency 87.9%, timeliness 100.0% y accuracy sin determinar cuando no se declara un schema (eje discontinuo, sin valor); abajo, el formato determinista del reportKey">
 </picture>
 
 # dsh-data-quality
@@ -41,11 +41,11 @@ dsh plugin --profile <name> add dsh-data-quality
 Dale un CSV al modelo y `dsh-data-quality` lo lee como un dataset estructurado y calcula con funciones puras todo lo que deberías saber: filas y columnas, qué columnas son de tipo mixto, cuánto falta, cuánto está duplicado, cómo son las distribuciones numéricas y los valores atípicos IQR — y al final un scorecard DAMA de seis dimensiones. La limpieza y la verificación se expresan como reglas declarativas; cada ejecución persiste su informe en el dominio de almacenamiento `data_quality` y devuelve un `reportKey`, así que cada número que muestra el modelo se puede reabrir en vez de "sentirse". Todo el cálculo es TypeScript dentro del proceso del harness: sin red, sin credenciales, sin procesos externos, sin llamadas al modelo.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/dsh-data-quality-flow-v5-dark.svg">
-  <img src="docs/assets/dsh-data-quality-flow-v5-light.svg" width="100%" alt="Estructura de dsh-data-quality: un dataset de solo lectura (.csv/.tsv/.json/.jsonl con maxRows 200000 y maxFileSizeMB 64) se abre en abanico a los instrumentos deterministas profile, clean y verify; clean además escribe el perfil clean-diff antes/después y entrega su tabla de salida a verify; todas las ejecuciones confluyen en el libro de informes del dominio data_quality con el reportKey determinista, y el cable de relectura contrasta las citas con el dataset: verified / mismatch / not-found / unverifiable">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/PerryLink/dsh-data-quality/main/docs/assets/dsh-data-quality-flow-v5-dark.svg">
+  <img src="https://raw.githubusercontent.com/PerryLink/dsh-data-quality/main/docs/assets/dsh-data-quality-flow-v5-light.svg" width="100%" alt="Estructura de dsh-data-quality: un dataset de solo lectura (.csv/.tsv/.json/.jsonl con maxRows 200000 y maxFileSizeMB 64) se abre en abanico a los instrumentos deterministas profile, clean y verify; clean además escribe el perfil clean-diff antes/después y entrega su tabla de salida a verify; todas las ejecuciones confluyen en el libro de informes del dominio data_quality con el reportKey determinista, y el cable de relectura contrasta las citas con el dataset: verified / mismatch / not-found / unverifiable">
 </picture>
 
-![dsh-data-quality: ejecución real de terminal](docs/assets/dsh-data-quality-demo.gif)
+![dsh-data-quality: ejecución real de terminal](https://raw.githubusercontent.com/PerryLink/dsh-data-quality/main/docs/assets/dsh-data-quality-demo.gif)
 
 *Repetición animada de una ejecución real registrada en este repositorio.*
 
@@ -208,8 +208,8 @@ isError=true; error.message=rule 0: unknown column "nope" (columns: fund_code, f
 ## Datos medidos
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/dsh-data-quality-evidence-en-dark.webp">
-  <img src="docs/assets/dsh-data-quality-evidence-en-light.webp" width="100%" alt="Scorecard DAMA de seis dimensiones de dsh-data-quality: completeness 96.7%, uniqueness 90.0%, validity 91.4%, consistency 87.9%, timeliness 100.0%; accuracy sin determinar">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/PerryLink/dsh-data-quality/main/docs/assets/dsh-data-quality-evidence-en-dark.webp">
+  <img src="https://raw.githubusercontent.com/PerryLink/dsh-data-quality/main/docs/assets/dsh-data-quality-evidence-en-light.webp" width="100%" alt="Scorecard DAMA de seis dimensiones de dsh-data-quality: completeness 96.7%, uniqueness 90.0%, validity 91.4%, consistency 87.9%, timeliness 100.0%; accuracy sin determinar">
 </picture>
 
 Medido sobre el fixture propio del repo, `fixtures/dirty-fund-holdings.csv` (10 filas x 6 columnas): completeness 96.7% · uniqueness 90.0% · validity 91.4% · consistency 87.9% · timeliness 100.0%, total ponderado 93.2%; la sexta dimensión, accuracy, se informa como undetermined sin un schema declarado (solo se vuelve determinable con un `industryPreset`). No es un benchmark de exactitud: es una lectura determinista y recalculable sobre los mismos datos sucios. Los datos provienen de la ejecución medida registrada en `docs/assets/dsh-data-quality-evidence.png` (el motor propio del repo sobre su propio fixture, generatedAt 2026-10-09 UTC) y se reproducen con `node scripts/loader-runner.mjs` (sin clave de API).
