@@ -12,13 +12,24 @@ import { Context } from '@deepseek-ai/cordis'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import SessionStore, { SessionId, type Session } from '@deepseek-ai/dsh-session'
+import {
+  buildSessionHeader,
+  checkSessionLog,
+  SessionId,
+  type Session,
+  type SessionEvent,
+  type SessionHeaderMeta,
+  type SessionLogOffset,
+} from '@deepseek-ai/dsh-session'
+import { ArraySessionData } from '@deepseek-ai/dsh-session-data'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import Storage from '@deepseek-ai/dsh-storage'
 import { apply as jsonApply, Config as jsonConfig } from '@deepseek-ai/dsh-storage-json'
 import { apply as domainApply, Config as domainConfig } from '@deepseek-ai/dsh-storage-domain'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
-import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
+import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import { CallId } from './call-id.ts'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { ToolExecutionResult } from '@deepseek-ai/dsh-tools'
@@ -37,6 +48,35 @@ export interface BaseHarness {
   readonly storageRoot: string
 }
 
+/** Options accepted by {@link createLive}. */
+export interface CreateLiveOptions {
+  /** Header metadata (cwd, origin, ...) for the new Session. */
+  readonly meta?: SessionHeaderMeta
+  /** Seed events copied into the new log. */
+  readonly seed?: readonly SessionEvent[]
+  /** Inheritance cut when seeding from a parent log. */
+  readonly inheritedEventCount?: SessionLogOffset
+}
+
+/**
+ * Create a live store-owned Session through the alpha.4 data/prepare path
+ * that replaced the removed synchronous `ctx.sessions.create`.
+ * @param ctx - context with the real SessionStore mounted.
+ * @param id - explicit session id.
+ * @param options - header metadata and optional seed.
+ * @returns the entered and announced session.
+ */
+export function createLive(ctx: Context, id: SessionId, options: CreateLiveOptions = {}): Session {
+  const header = buildSessionHeader(id, options.meta)
+  const data = new ArraySessionData(checkSessionLog(id, header, options.seed, options.inheritedEventCount, 'snapshot'))
+  const session = ctx.sessions.prepare(data, { mode: 'create' })
+  ctx.effect(function* () {
+    yield ctx.sessions.enter(session)
+    ctx.sessions.announce(session)
+  }, 'test: createLiveSession')
+  return session
+}
+
 /**
  * Mount the real services the plugin injects, plus a real session whose cwd
  * is a fresh temp workspace, and a minimal agent for tool execution.
@@ -50,13 +90,15 @@ export async function mountBase(sessionId: string): Promise<BaseHarness> {
   const storageRoot = await mkdtemp(path.join(tmpdir(), 'dq-store-'))
   await ctx.plugin({ apply: jsonApply, Config: jsonConfig, inject: ['storage'] }, { root: storageRoot })
   await ctx.plugin({ apply: domainApply, Config: domainConfig, inject: ['storage'] }, { backend: 'json' })
+  // SystemPrompt injects sessionProjections, so mount the projection seam first.
+  await ctx.plugin(SessionProjectionRegistry)
   // ToolRuntime injects systemPrompt; mount it first (real service, like dsh-fast's harness).
   await ctx.plugin(SystemPrompt, { personaPrefix: '' })
   await ctx.plugin(ToolRuntime)
-  // 0.2.2: raw batch execution lives behind a pluggable executor.
-  await ctx.plugin(NativeToolExecutor)
+  // 0.2.3: dispatch needs a root tool registry; native is the direct-call root.
+  await ctx.plugin(NativeToolRegistry)
   const workspace = await mkdtemp(path.join(tmpdir(), 'dq-work-'))
-  const session = ctx.sessions.create(SessionId(sessionId), { meta: { cwd: workspace } })
+  const session = createLive(ctx, SessionId(sessionId), { meta: { cwd: workspace } })
   const agent = {
     session,
     status: 'idle',

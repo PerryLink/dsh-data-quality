@@ -72,7 +72,7 @@ describe('tool triple interface (U2)', () => {
     const base = await mountBase('dq-face-registry')
     bases.push(base)
     await mountPlugin(base)
-    const names = base.ctx.tools.schemas().map((schema) => schema.name)
+    const names = base.ctx.tools.getAll().map((definition) => definition.name)
     expect(names).toEqual(expect.arrayContaining(['data_profile', 'data_clean', 'data_verify', 'data_report']))
   })
 

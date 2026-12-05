@@ -78,7 +78,7 @@ describe('apply', () => {
     for (const tool of ['data_profile', 'data_clean', 'data_verify', 'data_report']) {
       expect(base.ctx.tools.get(tool), `${tool} after dispose`).toBeUndefined()
     }
-    expect(base.ctx.tools.schemas().map((schema) => schema.name)).not.toContain('data_profile')
+    expect(base.ctx.tools.getAll().map((definition) => definition.name)).not.toContain('data_profile')
     expect(base.ctx.dataQuality, 'ctx.dataQuality after dispose').toBeUndefined()
   })
 

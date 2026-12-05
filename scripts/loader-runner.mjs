@@ -1,8 +1,8 @@
 // scripts/loader-runner.mjs — real Loader composition runner (community
 // five-layer model, layer 4) plus the keyless three-tool chain smoke. An
 // independent process boots a real Context, mounts the vendored Loader with
-// the Include builtin, reads the given cordis.yml (storage rows + the plugin
-// row + config), asserts the plugin's contributions through the authoritative
+// the Include builtin, reads the given cordis.yml (storage rows + session
+// rows + the plugin row + config), asserts the plugin's contributions through the authoritative
 // registries, then executes data_profile -> data_clean -> data_verify through
 // the REAL tools pipeline against the fixtures workspace.
 //
@@ -13,7 +13,8 @@
 import { Context } from '@deepseek-ai/cordis'
 import Include from '@deepseek-ai/cordis-plugin-include'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
+import { buildSessionHeader, checkSessionLog, SessionId } from '@deepseek-ai/dsh-session'
+import { ArraySessionData } from '@deepseek-ai/dsh-session-data'
 import { createRequire } from 'node:module'
 import { dirname, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -21,6 +22,17 @@ import { pathToFileURL } from 'node:url'
 // Dual-ruler call id: host master renamed dsh-llm's `CallId` brand to
 // `ToolCallId`; a local identity keeps the runner green on both rulers.
 const CallId = (id) => id
+
+/** Create a live Session through the alpha.4 data/prepare path (replaces ctx.sessions.create). */
+const createLive = (ctx, id, meta) => {
+  const data = new ArraySessionData(checkSessionLog(id, buildSessionHeader(id, meta), undefined, undefined, 'snapshot'))
+  const session = ctx.sessions.prepare(data, { mode: 'create' })
+  ctx.effect(function* () {
+    yield ctx.sessions.enter(session)
+    ctx.sessions.announce(session)
+  }, 'loader-runner: createLiveSession')
+  return session
+}
 
 const configArgument = process.argv[2]
 const workspaceArgument = process.argv[3]
@@ -58,7 +70,7 @@ try {
   for (const entry of ctx.loader.entries()) await entry.fiber
 
   // Authoritative registries carry the plugin's contributions.
-  const names = ctx.tools.schemas().map((schema) => schema.name)
+  const names = ctx.tools.getAll().map((definition) => definition.name)
   for (const tool of ['data_profile', 'data_clean', 'data_verify']) {
     if (!names.includes(tool)) {
       throw new Error(`Loader composition: ${tool} is missing from the tools registry (have: ${names.join(', ')})`)
@@ -69,10 +81,7 @@ try {
   }
 
   // Real session + minimal agent so the tools resolve the fixtures workspace.
-  const store = new SessionStore(ctx)
-  const session = store.create(SessionId('dsh-data-quality-loader-runner'), {
-    meta: { cwd: workspace },
-  })
+  const session = createLive(ctx, SessionId('dsh-data-quality-loader-runner'), { cwd: workspace })
   const agent = /** @type {any} */ ({
     id: session.id,
     options: {},

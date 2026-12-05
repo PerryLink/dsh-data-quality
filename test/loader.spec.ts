@@ -1,8 +1,8 @@
 /**
  * Real Loader composition test (C3): an independent process boots a real
  * Cordis `Context` + the vendored Loader with the Include builtin, reads a
- * generated `cordis.yml` (storage seam + system prompt + tools + the BUILT
- * plugin bundle), asserts the plugin's contributions through the authoritative
+ * generated `cordis.yml` (storage seam + session store/projection + system
+ * prompt + tools + the BUILT plugin bundle), asserts the plugin's contributions through the authoritative
  * registries, then runs the keyless profile → clean → verify chain over the
  * fixtures workspace. This is the five-layer model's layer 4, distinct from
  * the in-process `test/harness.ts` ctx harness.
@@ -48,6 +48,15 @@ beforeAll(async () => {
     '  config:',
     '    backend: json',
     '',
+    '- id: session',
+    "  name: '@deepseek-ai/dsh-session-store'",
+    '',
+    '- id: session-data-persisted',
+    "  name: '@deepseek-ai/dsh-session-data-persisted'",
+    '',
+    '- id: session-projection',
+    "  name: '@deepseek-ai/dsh-session-projection'",
+    '',
     '- id: system-prompt',
     "  name: '@deepseek-ai/dsh-system-prompt'",
     '  config:',
@@ -56,8 +65,8 @@ beforeAll(async () => {
     '- id: tools',
     "  name: '@deepseek-ai/dsh-tools'",
     '',
-    '- id: tool-executor',
-    "  name: '@deepseek-ai/dsh-tool-executor-native'",
+    '- id: tool-registry',
+    "  name: '@deepseek-ai/dsh-tool-registry-native'",
     '',
     '- id: dsh-data-quality',
     `  name: ${JSON.stringify(pathToFileURL(libIndex).href)}`,
