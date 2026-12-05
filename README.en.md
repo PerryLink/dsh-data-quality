@@ -13,7 +13,7 @@ Current version `0.3.30`.
 
 A deterministic data-quality plugin for DeepSeek Harness: row and column counts, missing rates, duplicate rows, inferred types, a six-dimension DAMA scorecard, and seven verification rule kinds — all computed in pure TypeScript inside the harness process, with reports persisted to the, `data_quality` storage domain.
 
-Last verified on DeepSeek Harness `dsh-v0.2.3-alpha.1` (2026-11-22).
+Last verified on DeepSeek Harness `dsh-v0.2.3-alpha.4` (2026-12-05).
 
 [Install](#three-step-setup) · [Configuration](#configuration) · [FAQ](#faq) · [简体中文](README.md) · [English](README.en.md) · [Español](README.es.md) · [Português](README.pt.md) · [हिन्दी](README.hi.md)
 
