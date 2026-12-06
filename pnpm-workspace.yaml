@@ -7,7 +7,7 @@ onlyBuiltDependencies:
 # The 0.1.1-rc.2 peer family was published inside the registry's
 # minimum-release-age window; exclude the scope so installs resolve.
 minimumReleaseAgeExclude:
-  - '@deepseek-ai/* || 0.2.3-alpha.4'
+  - '@deepseek-ai/*'
 allowBuilds:
   esbuild: true
 verifyDepsBeforeRun: false
