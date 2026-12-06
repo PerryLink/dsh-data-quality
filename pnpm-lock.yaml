@@ -73,8 +73,8 @@ importers:
         specifier: 0.2.3-alpha.4
         version: 0.2.3-alpha.4(8e44edb3a364c761bd3538d4f4e852af)
       '@deepseek-ai/schemastery':
-        specifier: ~3.19.0
-        version: 3.19.0
+        specifier: 3.20.0-alpha.3
+        version: 3.20.0-alpha.3
       '@types/node':
         specifier: ^22.20.5
         version: 22.20.5
@@ -150,9 +150,6 @@ packages:
 
   '@deepseek-ai/cosmokit@1.10.0-alpha.3':
     resolution: {integrity: sha512-QA2nUuwjTq+K5898sZ3N3xSyxXRX2Skr00saAKTpFF9Vk0WlT5xD8TxntW5Ic2LY1jm7kovfqwG6kEiwy8/kDA==}
-
-  '@deepseek-ai/cosmokit@1.9.0':
-    resolution: {integrity: sha512-5O1S53mZiJyZYcvxxD0Qv1EY7qFPSxbGyD8CbVK6gw7W9FvcXZj2YIX1ZkOqyQQ3Xt2rFkZDHJv0+V3Zmmp8CA==}
 
   '@deepseek-ai/dsh-agent@0.2.3-alpha.4':
     resolution: {integrity: sha512-WbGRUY3H86P1nisgnRP9wYCEOAPgAQxEL23PD6Zm9c6fpHzzrmtXWCtGXMWKmiBObA9IT0JsI/Ou2SY9+vUYog==}
@@ -234,7 +231,7 @@ packages:
       '@deepseek-ai/dsh-session-store': 0.2.3-alpha.4
 
   '@deepseek-ai/dsh-session-data@0.2.3-alpha.4':
-    resolution: {integrity: sha512-dHn6axdOYRuY2EFswaHTLodPSv6jdsPKk+N0QHRnOJFTpH0DRyPyWeyMIOKqmbjZ+O19eLyYbDcEDut054IgVw==, tarball: https://registry.npmjs.org/@deepseek-ai/dsh-session-data/-/dsh-session-data-0.2.3-alpha.4.tgz}
+    resolution: {integrity: sha512-dHn6axdOYRuY2EFswaHTLodPSv6jdsPKk+N0QHRnOJFTpH0DRyPyWeyMIOKqmbjZ+O19eLyYbDcEDut054IgVw==}
     peerDependencies:
       '@deepseek-ai/cordis': ~4.2.0-alpha.3
       '@deepseek-ai/dsh-session': 0.2.3-alpha.4
@@ -254,7 +251,7 @@ packages:
       '@deepseek-ai/dsh-session-data': 0.2.3-alpha.4
 
   '@deepseek-ai/dsh-session-store@0.2.3-alpha.4':
-    resolution: {integrity: sha512-19vqR0IqYIcyyCqcwgFNDDgRRHWaPOAXVDYb5u8Vh9+304laVkbmhudXOWn1Rp1opTZar8eoRiRsZBI4aMbIiA==, tarball: https://registry.npmjs.org/@deepseek-ai/dsh-session-store/-/dsh-session-store-0.2.3-alpha.4.tgz}
+    resolution: {integrity: sha512-19vqR0IqYIcyyCqcwgFNDDgRRHWaPOAXVDYb5u8Vh9+304laVkbmhudXOWn1Rp1opTZar8eoRiRsZBI4aMbIiA==}
     peerDependencies:
       '@deepseek-ai/cordis': ~4.2.0-alpha.3
       '@deepseek-ai/dsh-scope': 0.2.3-alpha.4
@@ -354,9 +351,6 @@ packages:
       '@deepseek-ai/dsh-session': 0.2.3-alpha.4
       '@deepseek-ai/dsh-session-projection': 0.2.3-alpha.4
       '@deepseek-ai/dsh-system-prompt': 0.2.3-alpha.4
-
-  '@deepseek-ai/schemastery@3.19.0':
-    resolution: {integrity: sha512-bDXoYQa7ghAhmdYD5VPlzKxEzJV/aKkz5l4V5h1u06z8GAPN1ROewSjvR9WiXhpa52E9fng8lpH5QdCRIQgnyQ==}
 
   '@deepseek-ai/schemastery@3.20.0-alpha.3':
     resolution: {integrity: sha512-Apa5biZZmQZHonNcq1FRCotLjf6tNPspgbfSl8uqJXL4jJ5oXO9HNkzbgH+7S5C0n9nM3zjOSH8UOJ/OYe4dAQ==}
@@ -1495,10 +1489,12 @@ packages:
   yuku-ast@0.19.0:
     resolution: {integrity: sha512-PyCsiScaelhxBGzL8dyeJkLqvRZycoh78R31Vrt/WqYrm0hMFoKwIw/X7Dx5mBKLWAMlV9I9HEyBOHnj2gZVyw==}
     engines: {node: '>=14.18.0'}
+    deprecated: 'Yuku is now one package with one core. Use "yuku" instead: https://yuku.fyi/javascript/. Existing installs keep working but get no more fixes.'
 
   yuku-codegen@0.19.0:
     resolution: {integrity: sha512-uymAKHjDuaP4BEpkXC/BSLz4DUEF5oArZ5AuD3888nb2miChjWSgpPdojEJxm3pjpXkgUaCRJQyNAbnMN33wHg==}
     engines: {node: '>=14.18.0'}
+    deprecated: 'Yuku is now one package with one core. Use "yuku" instead: https://yuku.fyi/javascript/. Existing installs keep working but get no more fixes.'
 
   yuku-core@0.19.0:
     resolution: {integrity: sha512-kYK9e1XdfirNhkipzW0wmMcSWcVF/CWnuugodfVYRCUwvoBefweL9HzB96OiKEhsx78V5WbUxbJqlizMX869Qg==}
@@ -1557,8 +1553,6 @@ snapshots:
       '@deepseek-ai/cordis-plugin-loader': 1.2.0-alpha.3(@deepseek-ai/cordis@4.2.0-alpha.3)
 
   '@deepseek-ai/cosmokit@1.10.0-alpha.3': {}
-
-  '@deepseek-ai/cosmokit@1.9.0': {}
 
   '@deepseek-ai/dsh-agent@0.2.3-alpha.4(b93b9f052b2c46b1453d5965006bddc6)':
     dependencies:
@@ -1764,11 +1758,6 @@ snapshots:
       '@deepseek-ai/dsh-system-prompt': 0.2.3-alpha.4(783f252ca2416d39f8c933fe5c179656)
       '@deepseek-ai/schemastery': 3.20.0-alpha.3
       zod: 4.6.6
-
-  '@deepseek-ai/schemastery@3.19.0':
-    dependencies:
-      '@deepseek-ai/cosmokit': 1.9.0
-      '@standard-schema/spec': 1.1.0
 
   '@deepseek-ai/schemastery@3.20.0-alpha.3':
     dependencies:
