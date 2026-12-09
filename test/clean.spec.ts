@@ -174,4 +174,54 @@ describe('serializeDelimited', () => {
     const reparsed = parseDelimited(text, ',', config)
     expect(reparsed.rows).toEqual(table.rows)
   })
+
+  it('neutralizes spreadsheet formula leads on string cells and headers', () => {
+    const columns = ['=cmd', 'sum', 'diff', 'plus', 'tab', 'cr', 'link']
+    const rows = [{
+      '=cmd': '=cmd',
+      sum: '@SUM(1+1)',
+      diff: '-1+2',
+      plus: '+1+2',
+      tab: '\t=cmd',
+      cr: '\r=cmd',
+      link: '=HYPERLINK("http://evil","x")',
+    }]
+    const text = serializeDelimited(columns, rows, ',')
+    expect(text.startsWith("'=cmd,")).toBe(true)
+    const reparsed = parseDelimited(text, ',', config)
+    expect(reparsed.columns).toEqual(["'=cmd", 'sum', 'diff', 'plus', 'tab', 'cr', 'link'])
+    expect(reparsed.rows[0]).toEqual({
+      "'=cmd": "'=cmd",
+      sum: "'@SUM(1+1)",
+      diff: "'-1+2",
+      plus: "'+1+2",
+      tab: "'\t=cmd",
+      cr: "'\r=cmd",
+      link: "'=HYPERLINK(\"http://evil\",\"x\")",
+    })
+  })
+
+  it('leaves ordinary text, numbers, booleans, and plain numeric strings alone', () => {
+    const columns = ['text', 'negative', 'float', 'positive', 'bool', 'numericText', 'plusText']
+    const rows = [{
+      text: 'hello',
+      negative: -1,
+      float: -1.5,
+      positive: 2,
+      bool: true,
+      numericText: '-1.5',
+      plusText: '+2',
+    }]
+    const reparsed = parseDelimited(serializeDelimited(columns, rows, ','), ',', config)
+    expect(reparsed.columns).toEqual(columns)
+    expect(reparsed.rows[0]).toEqual({
+      text: 'hello',
+      negative: '-1',
+      float: '-1.5',
+      positive: '2',
+      bool: 'true',
+      numericText: '-1.5',
+      plusText: '+2',
+    })
+  })
 })

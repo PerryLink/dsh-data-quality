@@ -62,6 +62,7 @@ export {
   parseDelimited,
   parseJsonTable,
   resolveWorkspacePath,
+  resolveWorkspacePathReal,
   sampleRows,
   isMissing,
   parseNumeric,
@@ -76,6 +77,7 @@ export {
   type DateParse,
   type DateFormat,
   type EncodingInfo,
+  type SourceEncoding,
 } from './dataset.ts'
 export { dataQualityDomainSpec, reportKeyOf, reportRecordSchema, isValidReportKey, type ReportRecord, type ReportStore, type StoredReport } from './store.ts'
 export { DATA_QUALITY_EVENT_TYPES, appendDataQualityEvent, type DataQualityEventData, type DataQualityEventType } from './events.ts'

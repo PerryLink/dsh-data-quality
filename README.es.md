@@ -114,7 +114,7 @@ holdings.csv ──data_profile──▶ informe ──data_clean──▶ outpu
 
 #### `data_profile({ path, sample?, industryPreset? })`
 
-Perfila un dataset del workspace. `path` es relativo al workspace (`.csv`/`.tsv`/`.json`/`.jsonl`; JSON debe ser un array de objetos planos). `sample` toma cada `ceil(N/sample)`-ésima fila para las tarjetas de columna (determinista; los conteos de filas siguen siendo exactos). `industryPreset` (`retail`/`saas`/`fund`/`real-estate`/`e-commerce`/`healthcare`/`logistics`/`manufacturing`/`energy`) inyecta las columnas esperadas de esa industria para que la dimensión `accuracy` del scorecard sea determinable; los ids desconocidos fallan alto. Devuelve el informe estructurado — tasa de duplicados, índices acotados de filas duplicadas, distribuciones numéricas `count`/`distinct`, `encoding` del archivo (BOM UTF-8 + validez) y el scorecard DAMA ponderado de seis dimensiones — y renderiza un resumen legible por columna más el scorecard.
+Perfila un dataset del workspace. `path` es relativo al workspace (`.csv`/`.tsv`/`.json`/`.jsonl`; JSON debe ser un array de objetos planos). `sample` toma cada `ceil(N/sample)`-ésima fila para las tarjetas de columna (determinista; los conteos de filas siguen siendo exactos). `industryPreset` (`retail`/`saas`/`fund`/`real-estate`/`e-commerce`/`healthcare`/`logistics`/`manufacturing`/`energy`) inyecta las columnas esperadas de esa industria para que la dimensión `accuracy` del scorecard sea determinable; los ids desconocidos fallan alto. Devuelve el informe estructurado — tasa de duplicados, índices acotados de filas duplicadas, distribuciones numéricas `count`/`distinct`, `encoding` del archivo (BOM UTF-8/validez, o una fuente GBK/GB18030 ya transcodificada) y el scorecard DAMA ponderado de seis dimensiones — y renderiza un resumen legible por columna más el scorecard.
 
 #### `data_clean({ path, rules, outputPath?, dryRun? })`
 
@@ -300,7 +300,8 @@ No: el modelo no hace aritmética aquí. Conteos de filas, tasas de faltantes, c
 
 ## Límites de seguridad
 
-- **Confinamiento de rutas** — las rutas de dataset y salida deben resolverse dentro del workspace de sesión (`verifyCitations` usa `workspaceRoot`); se rechazan escapes `..` y rutas absolutas fuera de la raíz, y ambos lados se normalizan antes de comparar (seguro con barras de Windows).
+- **Confinamiento de rutas** — las rutas de dataset y salida deben resolverse dentro del workspace de sesión (`verifyCitations` usa `workspaceRoot`); se rechazan escapes `..` y rutas absolutas fuera de la raíz, ambos lados se normalizan antes de comparar (seguro con barras de Windows) y la raíz y el destino se re-verifican con `realpath`, de modo que un enlace simbólico plantado no puede leer ni escribir fuera del workspace.
+- **Neutralización de fórmulas** — al escribir CSV/TSV, `data_clean` antepone `'` a las celdas de texto (incluidas las cabeceras) que empiezan por `=`, `+`, `-`, `@`, tabulador, CR o LF para que Excel/WPS no las evalúe (CWE-1236); los números, los booleanos y el texto numérico plano como `-1.5` no cambian.
 - **Trabajo acotado** — las guardas `maxRows` / `maxFileSizeMB` rechazan entradas sobredimensionadas ruidosamente; las señales de aborto cancelan cargas largas a mitad de camino.
 - **Sin sobrescritura** — `data_clean` rechaza un `outputPath` igual a la ruta de entrada.
 - **Cálculo determinista** — misma entrada, misma salida; el único reloj es el inyectado para los valores por defecto de `freshness` y las marcas de tiempo de informes.
@@ -316,7 +317,8 @@ No: el modelo no hace aritmética aquí. Conteos de filas, tasas de faltantes, c
 ## Limitaciones conocidas
 
 - **Los eventos de sesión son adaptativos.** La línea publicada `0.1.7-rc.2` (como las líneas rc anteriores) no tiene superficie de registro de eventos de sesión para plugins y su `Session.append` no puede estampar la marca `ignorable`, así que añadir un tipo `data-quality/*` desconocido haría ilegible el registro de sesión al restaurarlo. Por eso el plugin solo añade cuando el host conoce el vocabulario o soporta el flag `ignorable`; en la línea publicada el informe del dominio de almacenamiento es el registro duradero.
-- **Dialecto CSV** — coma/tab con comillas RFC-4180, fila de cabecera obligatoria, líneas en blanco omitidas; sin autodetección de delimitador ni líneas de comentario.
+- **Dialecto CSV** — coma/tab con comillas RFC-4180, fila de cabecera obligatoria, líneas en blanco omitidas; sin autodetección de delimitador ni líneas de comentario; una comilla sin cerrar al final del archivo falla ruidosamente; la escritura aplica la neutralización de fórmulas anterior.
+- **Codificación** — solo se aceptan UTF-8 (BOM opcional) y GBK/GB18030; GBK se transcodifica a UTF-8 y se informa como `encoding.sourceEncoding: "gbk"`; UTF-16, Big5 y otras codificaciones fallan ruidosamente en vez de escribir caracteres de reemplazo U+FFFD en la salida.
 - **El parseo de tipos es estricto** — los números no llevan separadores de miles; las fechas son `YYYY-MM-DD` / `YYYY/MM/DD` / datetimes estilo ISO (UTC); los booleanos son `true/false/yes/no/1/0`. Todo lo demás se perfila como `string`/`mixed` — límpialo con `coerce-type` si es intencionado.
 - **JSON debe ser tabular para las herramientas** (array de objetos planos); `verifyCitations` recorre documentos JSON arbitrarios.
 - **Sin detección de anomalías por ML, sin enmascarado de PII, sin bases de datos, sin SQL** — solo notas de sospecha basadas en reglas.

@@ -112,7 +112,7 @@ holdings.csv ──data_profile──▶ report ──data_clean──▶ output
 
 #### `data_profile({ path, sample?, industryPreset? })`
 
-Profiles a workspace dataset. `path` is workspace-relative (`.csv`/`.tsv`/`.json`/`.jsonl`; JSON must be an array of flat objects). `sample` takes every `ceil(N/sample)`-th row for the column cards (deterministic; row counts stay exact). `industryPreset` (`retail`/`saas`/`fund`/`real-estate`/`e-commerce`/`healthcare`/`logistics`/`manufacturing`/`energy`) injects that industry's expected columns so the scorecard `accuracy` dimension becomes determinable; unknown ids fail loud. Returns the structured report — the duplicate rate, bounded duplicate-row indexes, numeric `count`/`distinct` distributions, file `encoding` (UTF-8 BOM + validity), and the weighted six-dimension DAMA scorecard — and renders a human-readable per-column summary plus scorecard.
+Profiles a workspace dataset. `path` is workspace-relative (`.csv`/`.tsv`/`.json`/`.jsonl`; JSON must be an array of flat objects). `sample` takes every `ceil(N/sample)`-th row for the column cards (deterministic; row counts stay exact). `industryPreset` (`retail`/`saas`/`fund`/`real-estate`/`e-commerce`/`healthcare`/`logistics`/`manufacturing`/`energy`) injects that industry's expected columns so the scorecard `accuracy` dimension becomes determinable; unknown ids fail loud. Returns the structured report — the duplicate rate, bounded duplicate-row indexes, numeric `count`/`distinct` distributions, file `encoding` (UTF-8 BOM/validity, or a transcoded GBK/GB18030 source), and the weighted six-dimension DAMA scorecard — and renders a human-readable per-column summary plus scorecard.
 
 #### `data_clean({ path, rules, outputPath?, dryRun? })`
 
@@ -308,7 +308,8 @@ No — the model does not do arithmetic here. Row counts, missing rates, quantil
 
 ## Security boundaries
 
-- **Path confinement** — dataset and output paths must resolve inside the session workspace (`verifyCitations` uses `workspaceRoot`); `..` escapes and outside absolute paths reject, and both sides are normalized before comparison (Windows slash-safe).
+- **Path confinement** — dataset and output paths must resolve inside the session workspace (`verifyCitations` uses `workspaceRoot`); `..` escapes and outside absolute paths reject, both sides are normalized before comparison (Windows slash-safe), and the root and target are re-checked through `realpath` so a pre-planted symbolic link cannot read or write outside the workspace.
+- **Formula neutralization** — when `data_clean` writes CSV/TSV, string cells (headers included) starting with `=`, `+`, `-`, `@`, tab, CR, or LF get a leading `'` so Excel/WPS does not evaluate them (CWE-1236); numbers, booleans, and plain numeric text such as `-1.5` are unchanged.
 - **Bounded work** — `maxRows` / `maxFileSizeMB` guards reject oversized inputs loudly; abort signals cancel long loads mid-stream.
 - **No overwrite** — `data_clean` refuses an `outputPath` equal to the input path.
 - **Deterministic computation** — same input, same output; the only clock is the one injected for `freshness` defaults and report timestamps.
@@ -324,7 +325,8 @@ No — the model does not do arithmetic here. Row counts, missing rates, quantil
 ## Known limitations
 
 - **Session events are adaptive.** The published `0.1.7-rc.2` line (like the earlier rc lines) has no plugin session-event registration surface and its `Session.append` cannot stamp the `ignorable` marker, so appending an unknown `data-quality/*` type would make the session log unreadable on restore. The plugin therefore appends only when the host knows the vocabulary or supports the `ignorable` append flag; on the published line the storage-domain report is the durable record.
-- **CSV dialect** — comma/tab with RFC-4180 quoting, header row required, blank lines skipped, no delimiter auto-detection or comment lines.
+- **CSV dialect** — comma/tab with RFC-4180 quoting, header row required, blank lines skipped, no delimiter auto-detection or comment lines; an unterminated quote at end of file fails loud; writes apply the formula neutralization above.
+- **Encoding** — only UTF-8 (optional BOM) and GBK/GB18030 are accepted; GBK is transcoded to UTF-8 and reported as `encoding.sourceEncoding: "gbk"`; UTF-16, Big5, and other encodings fail loud instead of writing U+FFFD replacement characters back to the output.
 - **Type parsing is strict** — numbers have no thousands separators; dates are `YYYY-MM-DD` / `YYYY/MM/DD` / ISO-like datetimes (UTC); booleans are `true/false/yes/no/1/0`. Everything else profiles as `string`/`mixed` — clean it with `coerce-type` when intended.
 - **JSON must be tabular for the tools** (array of flat objects); `verifyCitations` walks arbitrary JSON documents.
 - **No ML anomaly detection, no PII masking, no databases, no SQL** — rule-based suspicion notes only.

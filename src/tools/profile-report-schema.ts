@@ -87,6 +87,7 @@ export const PROFILE_REPORT_SCHEMA = {
       properties: {
         bom: { oneOf: [{ type: 'string' }, { type: 'null' }], required: true },
         validUtf8: { type: 'boolean', required: true },
+        sourceEncoding: { type: 'string', enum: ['utf-8', 'gbk'], required: true },
       },
       additionalProperties: false,
     },

@@ -1,5 +1,14 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+
+- **CSV formula injection (CWE-1236).** `data_clean` output no longer emits spreadsheet-evaluable text unchanged: string cells (and header names) starting with `=`, `+`, `-`, `@`, tab, CR, or LF get a leading `'`. Plain numbers, booleans, and numeric text such as `-1.5` are unchanged, and the behaviour is documented in the five READMEs.
+- **GBK/GB18030 input is transcoded instead of silently corrupted.** Dataset bytes are decoded as strict UTF-8 first, then with a fatal GBK/GB18030 decoder; a successful GBK read reports `encoding.sourceEncoding: "gbk"`. Bytes that decode as neither now fail with `code: "encoding"` instead of being rewritten as U+FFFD, and a Node.js build without full ICU says so explicitly.
+- **Symbolic links can no longer escape the workspace.** `resolveWorkspacePathReal` re-checks the root and target through `realpath` (resolving the deepest existing ancestor for not-yet-created output paths); the tools and `verifyCitations` use it for reads and writes.
+- **Unterminated quoted fields now fail loud.** `parseDelimited` raises a `malformed` error at end of file instead of silently merging fields.
+
 ## [0.3.26] - 2026-11-05
 
 ### Changed

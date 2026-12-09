@@ -331,7 +331,10 @@ export function renderProfileText(report: ProfileReport): string {
     lines.push(`- ${parts.join('; ')}`)
   }
   if (report.encoding !== undefined) {
-    lines.push(`Encoding: UTF-8${report.encoding.bom === 'utf-8' ? ' (BOM)' : ''}${report.encoding.validUtf8 ? '' : ' (INVALID UTF-8)'}`)
+    const encoding = report.encoding.sourceEncoding === 'gbk'
+      ? 'GBK/GB18030 (transcoded to UTF-8)'
+      : `UTF-8${report.encoding.bom === 'utf-8' ? ' (BOM)' : ''}`
+    lines.push(`Encoding: ${encoding}`)
   }
   const overall = report.scorecard.overall
   const weighted = report.scorecard.weightedOverall

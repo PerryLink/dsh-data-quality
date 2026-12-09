@@ -5,7 +5,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { resolveConfig } from '../src/config.ts'
@@ -22,6 +22,7 @@ import {
   parseJsonTable,
   parseNumeric,
   resolveWorkspacePath,
+  resolveWorkspacePathReal,
   sampleRows,
 } from '../src/dataset.ts'
 
@@ -57,6 +58,73 @@ describe('resolveWorkspacePath', () => {
   })
 })
 
+describe('resolveWorkspacePathReal', () => {
+  it('rejects a symlinked dataset that escapes the workspace', async (ctx) => {
+    const dir = await mkdtemp(path.join(tmpdir(), 'dq-symlink-'))
+    try {
+      const root = path.join(dir, 'root')
+      await mkdir(root)
+      const outside = path.join(dir, 'outside.csv')
+      await writeFile(outside, 'name\nsecret\n')
+      try {
+        await symlink(outside, path.join(root, 'leak.csv'))
+      } catch (error) {
+        const code = (error as NodeJS.ErrnoException).code
+        if (code === 'EPERM' || code === 'EACCES' || code === 'ENOSYS') {
+          ctx.skip('symlink creation is not permitted on this platform')
+        }
+        throw error
+      }
+      await expect(resolveWorkspacePathReal(root, 'leak.csv', config)).rejects.toThrowError(/through a symbolic link/)
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('rejects an output path whose directory symlink escapes the workspace', async (ctx) => {
+    const dir = await mkdtemp(path.join(tmpdir(), 'dq-symlink-'))
+    try {
+      const root = path.join(dir, 'root')
+      const outside = path.join(dir, 'outside')
+      await mkdir(root)
+      await mkdir(outside)
+      try {
+        await symlink(outside, path.join(root, 'out'), 'dir')
+      } catch (error) {
+        const code = (error as NodeJS.ErrnoException).code
+        if (code === 'EPERM' || code === 'EACCES' || code === 'ENOSYS') {
+          ctx.skip('symlink creation is not permitted on this platform')
+        }
+        throw error
+      }
+      await expect(resolveWorkspacePathReal(root, 'out/report.csv', config)).rejects.toThrowError(/through a symbolic link/)
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('allows a symlink that stays inside the workspace', async (ctx) => {
+    const dir = await mkdtemp(path.join(tmpdir(), 'dq-symlink-'))
+    try {
+      const root = path.join(dir, 'root')
+      await mkdir(root)
+      await writeFile(path.join(root, 'real.csv'), 'a\n1\n')
+      try {
+        await symlink(path.join(root, 'real.csv'), path.join(root, 'alias.csv'))
+      } catch (error) {
+        const code = (error as NodeJS.ErrnoException).code
+        if (code === 'EPERM' || code === 'EACCES' || code === 'ENOSYS') {
+          ctx.skip('symlink creation is not permitted on this platform')
+        }
+        throw error
+      }
+      await expect(resolveWorkspacePathReal(root, 'alias.csv', config)).resolves.toContain('real.csv')
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+})
+
 describe('parseDelimited', () => {
   it('parses quoted fields, escaped quotes, and CRLF', () => {
     const table = parseDelimited('a,b\r\n"x, y","say ""hi"""\r\n1,2\r\n', ',', config)
@@ -81,6 +149,10 @@ describe('parseDelimited', () => {
 
   it('fails loud on duplicate header names', () => {
     expect(() => parseDelimited('a,a\n1,2\n', ',', config)).toThrowError(/duplicate column/)
+  })
+
+  it('fails loud on an unterminated quoted field', () => {
+    expect(() => parseDelimited('a,b\n"oops,2\n', ',', config)).toThrowError(/unterminated quoted field/)
   })
 
   it('enforces the row cap while parsing', () => {
@@ -140,8 +212,38 @@ describe('loadTable guards', () => {
       const file = path.join(dir, 'bom.csv')
       await writeFile(file, '\uFEFFa,b\n1,2\n', 'utf8')
       const table = await loadTable(file, config)
-      expect(table.encoding).toEqual({ bom: 'utf-8', validUtf8: true })
+      expect(table.encoding).toEqual({ bom: 'utf-8', validUtf8: true, sourceEncoding: 'utf-8' })
       expect(table.columns).toEqual(['a', 'b'])
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('transcodes a GBK dataset to UTF-8 and records the source encoding', async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), 'dq-dataset-'))
+    try {
+      const file = path.join(dir, 'gbk.csv')
+      // "姓名\n张三\n李四\n" encoded as GBK.
+      await writeFile(file, Buffer.from([
+        0xd0, 0xd5, 0xc3, 0xfb, 0x0a,
+        0xd5, 0xc5, 0xc8, 0xfd, 0x0a,
+        0xc0, 0xee, 0xcb, 0xc4, 0x0a,
+      ]))
+      const table = await loadTable(file, config)
+      expect(table.columns).toEqual(['姓名'])
+      expect(table.rows).toEqual([{ 姓名: '张三' }, { 姓名: '李四' }])
+      expect(table.encoding).toEqual({ bom: null, validUtf8: false, sourceEncoding: 'gbk' })
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('rejects bytes that are neither UTF-8 nor GBK instead of writing U+FFFD', async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), 'dq-dataset-'))
+    try {
+      const file = path.join(dir, 'binary.csv')
+      await writeFile(file, Buffer.from([0xff, 0xfe, 0x00, 0x00]))
+      await expect(loadTable(file, config)).rejects.toMatchObject({ code: 'encoding' })
     } finally {
       await rm(dir, { recursive: true, force: true })
     }
@@ -149,11 +251,15 @@ describe('loadTable guards', () => {
 })
 
 describe('detectEncoding', () => {
-  it('detects a UTF-8 BOM and flags invalid UTF-8 bytes', () => {
-    expect(detectEncoding(new TextEncoder().encode('a,b\n1,2\n'))).toEqual({ bom: null, validUtf8: true })
+  it('classifies UTF-8, BOM-prefixed UTF-8, and GBK bytes', () => {
+    expect(detectEncoding(new TextEncoder().encode('a,b\n1,2\n'))).toEqual({ bom: null, validUtf8: true, sourceEncoding: 'utf-8' })
     const bom = new Uint8Array([0xef, 0xbb, 0xbf, ...new TextEncoder().encode('a,b\n1,2\n')])
-    expect(detectEncoding(bom)).toEqual({ bom: 'utf-8', validUtf8: true })
-    expect(detectEncoding(new Uint8Array([0xff, 0xfe, 0x00, 0x00]))).toEqual({ bom: null, validUtf8: false })
+    expect(detectEncoding(bom)).toEqual({ bom: 'utf-8', validUtf8: true, sourceEncoding: 'utf-8' })
+    expect(detectEncoding(new Uint8Array([0xd0, 0xd5, 0xc3, 0xfb]))).toEqual({ bom: null, validUtf8: false, sourceEncoding: 'gbk' })
+  })
+
+  it('rejects bytes that decode as neither UTF-8 nor GBK', () => {
+    expect(() => detectEncoding(new Uint8Array([0xff, 0xfe, 0x00, 0x00]))).toThrowError(/neither valid UTF-8 nor valid GBK/)
   })
 })
 

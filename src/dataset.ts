@@ -6,7 +6,7 @@
  * @module dsh-data-quality/dataset
  */
 
-import { open, stat } from 'node:fs/promises'
+import { open, realpath, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
 import { TextDecoder } from 'node:util'
@@ -19,12 +19,21 @@ export type Cell = JsonValue
 /** One dataset row keyed by column name. */
 export type Row = Record<string, Cell>
 
-/** Detected file encoding metadata (BOM presence + UTF-8 validity). */
+/** Text encodings this plugin accepts for dataset files. */
+export type SourceEncoding = 'utf-8' | 'gbk'
+
+/** Detected file encoding metadata (BOM presence + UTF-8 validity + the accepted source encoding). */
 export interface EncodingInfo {
   /** `'utf-8'` when a UTF-8 byte-order mark was present, else `null`. */
   readonly bom: 'utf-8' | null
   /** Whether the bytes decode as valid UTF-8 (no replacement characters forced). */
   readonly validUtf8: boolean
+  /**
+   * Encoding the bytes were decoded from. A `'gbk'` file (the decoder also
+   * accepts GB18030) is transcoded to UTF-8 on read; `validUtf8` stays `false`
+   * because the source bytes are not UTF-8.
+   */
+  readonly sourceEncoding: SourceEncoding
 }
 
 /** A tabular dataset: ordered columns plus rows. */
@@ -56,6 +65,7 @@ export class DatasetError extends Error {
       | 'too-large'
       | 'too-many-rows'
       | 'malformed'
+      | 'encoding'
       | 'not-tabular',
     message: string,
   ) {
@@ -96,6 +106,55 @@ export function resolveWorkspacePath(root: string, requested: string, config: Re
 }
 
 /**
+ * Resolve the deepest existing ancestor of `absolute` to its real path and
+ * re-append the not-yet-existing segments. Output paths are usually absent, so
+ * resolving the file itself would fail; the ancestor is what can be a symlink.
+ * @param absolute - normalized absolute path.
+ * @returns the real absolute path (or the input when no ancestor resolves).
+ */
+async function realPathOf(absolute: string): Promise<string> {
+  const missing: string[] = []
+  let cursor = absolute
+  for (;;) {
+    try {
+      const real = await realpath(cursor)
+      return missing.length === 0 ? real : path.join(real, ...missing.reverse())
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code
+      if (code !== 'ENOENT' && code !== 'ENOTDIR') throw error
+    }
+    const parent = path.dirname(cursor)
+    if (parent === cursor) return absolute
+    missing.push(path.basename(cursor))
+    cursor = parent
+  }
+}
+
+/**
+ * Resolve `requested` inside `root` exactly like {@link resolveWorkspacePath},
+ * then re-check containment against real paths. A symbolic link planted in the
+ * workspace cannot read or write outside it: existing targets are resolved with
+ * `realpath`, and for writes the deepest existing ancestor is resolved so a
+ * not-yet-created `sub/out.csv` is checked through a symlinked `sub`.
+ * @param root - absolute workspace root.
+ * @param requested - the caller-supplied path (relative to root, or absolute inside root).
+ * @param config - resolved config (extension allowlist).
+ * @returns the real absolute path inside `root`.
+ */
+export async function resolveWorkspacePathReal(root: string, requested: string, config: ResolvedConfig): Promise<string> {
+  const lexical = resolveWorkspacePath(root, requested, config)
+  const realRoot = await realPathOf(path.resolve(root))
+  const realTarget = await realPathOf(lexical)
+  if (realTarget !== realRoot && !realTarget.startsWith(realRoot + path.sep)) {
+    throw new DatasetError(
+      'path-escape',
+      `path ${JSON.stringify(requested)} resolves outside the workspace root ${JSON.stringify(realRoot)} through a symbolic link`,
+    )
+  }
+  return realTarget
+}
+
+/**
  * Short deterministic fingerprint of a dataset path, used in storage keys.
  * @param datasetPath - the workspace-relative dataset path as callers gave it.
  * @returns an 8-hex-char fingerprint.
@@ -112,29 +171,53 @@ export function throwIfAborted(signal: AbortSignal | undefined): void {
 }
 
 /**
- * Detect a UTF-8 byte-order mark and validate the byte sequence. Invalid
- * UTF-8 is a data-quality finding the profile reports (`validUtf8: false`)
- * rather than a structural error that blocks the read — the decoded text
- * keeps U+FFFD replacement characters so the profile can still run.
+ * Decode file bytes strictly: UTF-8 first (with an optional BOM), then
+ * GBK/GB18030. Bytes that decode as neither are rejected loudly instead of
+ * being silently rewritten as U+FFFD. A GBK input is transcoded to UTF-8 text.
+ * @param buffer - raw file bytes.
+ * @returns the decoded text plus its encoding metadata.
+ */
+function decodeDatasetBuffer(buffer: Uint8Array): { text: string; encoding: EncodingInfo } {
+  const bom = buffer.length >= 3 && buffer[0] === 0xef && buffer[1] === 0xbb && buffer[2] === 0xbf ? 'utf-8' : null
+  const body = bom === 'utf-8' ? buffer.subarray(3) : buffer
+  try {
+    const text = new TextDecoder('utf-8', { fatal: true }).decode(body)
+    return { text, encoding: { bom, validUtf8: true, sourceEncoding: 'utf-8' } }
+  } catch {
+    if (bom === 'utf-8') {
+      throw new DatasetError(
+        'encoding',
+        'dataset starts with a UTF-8 BOM but the remaining bytes are not valid UTF-8; re-export it as UTF-8 (no file was written)',
+      )
+    }
+  }
+  let decoder: TextDecoder
+  try {
+    decoder = new TextDecoder('gbk', { fatal: true })
+  } catch {
+    throw new DatasetError(
+      'encoding',
+      'dataset is not valid UTF-8, and this Node.js build has no GBK/GB18030 decoder (full ICU is required); convert the file to UTF-8 and retry (no file was written)',
+    )
+  }
+  try {
+    const text = decoder.decode(body)
+    return { text, encoding: { bom: null, validUtf8: false, sourceEncoding: 'gbk' } }
+  } catch {
+    throw new DatasetError(
+      'encoding',
+      'dataset is neither valid UTF-8 nor valid GBK/GB18030 (UTF-16 and other encodings are not supported); convert it to UTF-8 and retry (no file was written)',
+    )
+  }
+}
+
+/**
+ * Classify dataset bytes without producing the decoded text.
  * @param buffer - raw file bytes.
  * @returns the encoding metadata.
  */
 export function detectEncoding(buffer: Uint8Array): EncodingInfo {
-  const bom = buffer.length >= 3 && buffer[0] === 0xef && buffer[1] === 0xbb && buffer[2] === 0xbf ? 'utf-8' : null
-  const body = bom === 'utf-8' ? buffer.subarray(3) : buffer
-  let validUtf8 = true
-  try {
-    new TextDecoder('utf-8', { fatal: true }).decode(body)
-  } catch {
-    validUtf8 = false
-  }
-  return { bom, validUtf8 }
-}
-
-/** Decode file bytes, stripping a UTF-8 BOM and preserving replacement characters for invalid bytes. */
-function decodeUtf8Text(buffer: Uint8Array, encoding: EncodingInfo): string {
-  const body = encoding.bom === 'utf-8' ? buffer.subarray(3) : buffer
-  return new TextDecoder('utf-8').decode(body)
+  return decodeDatasetBuffer(buffer).encoding
 }
 
 /**
@@ -166,8 +249,7 @@ export async function readDatasetFile(absolutePath: string, config: ResolvedConf
   try {
     throwIfAborted(signal)
     const buffer = await handle.readFile()
-    const encoding = detectEncoding(buffer)
-    return { text: decodeUtf8Text(buffer, encoding), encoding }
+    return decodeDatasetBuffer(buffer)
   } finally {
     await handle.close()
   }
@@ -250,6 +332,12 @@ export function parseDelimited(text: string, delimiter: string, config: Resolved
     }
     field += char
     index += 1
+  }
+  if (inQuotes) {
+    throw new DatasetError(
+      'malformed',
+      'unterminated quoted field at end of file; close the quote or remove the stray quote',
+    )
   }
   if (field !== '' || record.length > 0) pushRecord()
 

@@ -356,10 +356,34 @@ export function applyCleanRules(table: Table, rules: readonly CleanRule[], optio
   }
 }
 
+/** Leading characters a spreadsheet may evaluate as a formula (CWE-1236). */
+const FORMULA_LEAD = /^[=+\-@\t\r\n]/u
+
+/** Plain finite-number text, safe to emit as-is even with a `+`/`-` lead. */
+const PLAIN_NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/u
+
 /**
- * Serialize a table back to CSV/TSV text with RFC-4180 quoting (used when a
- * clean run writes an output file). Numbers and booleans render via `String`;
- * missing cells render empty.
+ * Neutralize a spreadsheet formula prefix on one text cell. The value is kept
+ * readable by prepending `'`: spreadsheets that honor the text prefix do not
+ * evaluate `'=cmd`, and tools that do not show the quote verbatim. Plain-number
+ * text (`-1.5`, `+2`) is left untouched because it cannot execute; a formula-
+ * shaped string such as `-1+2` is neutralized.
+ * @param text - the string cell as parsed.
+ * @returns the text to serialize (possibly quote-prefixed).
+ */
+function neutralizeFormula(text: string): string {
+  if (text === '' || !FORMULA_LEAD.test(text)) return text
+  if (PLAIN_NUMBER.test(text) && Number.isFinite(Number(text))) return text
+  return `'${text}`
+}
+
+/**
+ * Serialize a table back to CSV/TSV text with RFC-4180 quoting and formula
+ * neutralization (used when a clean run writes an output file). String cells
+ * whose first character can start a spreadsheet formula (`=`, `+`, `-`, `@`,
+ * tab, CR, or LF) get a leading `'`, as do header names; plain numbers and
+ * booleans are unaffected. Numbers and booleans render via `String`; missing
+ * cells render empty.
  * @param columns - column order.
  * @param rows - rows to serialize.
  * @param delimiter - field delimiter.
@@ -368,7 +392,9 @@ export function applyCleanRules(table: Table, rules: readonly CleanRule[], optio
 export function serializeDelimited(columns: readonly string[], rows: readonly Row[], delimiter: string): string {
   const encode = (cell: Cell | undefined): string => {
     if (isMissing(cell)) return ''
-    const text = typeof cell === 'string' ? cell : typeof cell === 'object' && cell !== null ? JSON.stringify(cell) : String(cell)
+    const text = typeof cell === 'string'
+      ? neutralizeFormula(cell)
+      : typeof cell === 'object' && cell !== null ? JSON.stringify(cell) : String(cell)
     if (text.includes(delimiter) || text.includes('"') || text.includes('\n') || text.includes('\r')) {
       return `"${text.replace(/"/gu, '""')}"`
     }

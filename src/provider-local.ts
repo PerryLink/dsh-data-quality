@@ -10,7 +10,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import type { ResolvedConfig } from './config.ts'
-import { loadDocument, loadTable, resolveWorkspacePath, throwIfAborted } from './dataset.ts'
+import { loadDocument, loadTable, resolveWorkspacePathReal, throwIfAborted } from './dataset.ts'
 import { applyCleanRules, serializeDelimited } from './clean.ts'
 import { computeCleanContract, computeCleanProfileDiff } from './contract.ts'
 import { profileTable } from './profile.ts'
@@ -88,7 +88,7 @@ export class LocalDataQualityService extends DataQualityService {
   /** @inheritdoc DataQualityService.profileDataset */
   override async profileDataset(request: ProfileRequest): Promise<ProfileReport> {
     throwIfAborted(request.signal)
-    const absolute = resolveWorkspacePath(request.workspace, request.dataset, this.config)
+    const absolute = await resolveWorkspacePathReal(request.workspace, request.dataset, this.config)
     const table = await loadTable(absolute, this.config, request.signal)
     const declaredSchema = request.industryPreset === undefined ? undefined : resolveIndustryPreset(request.industryPreset).columns
     const report = profileTable(table, {
@@ -109,13 +109,13 @@ export class LocalDataQualityService extends DataQualityService {
   override async cleanDataset(request: CleanRequest): Promise<CleanRunReport> {
     throwIfAborted(request.signal)
     const dryRun = request.dryRun === true
-    const absolute = resolveWorkspacePath(request.workspace, request.dataset, this.config)
+    const absolute = await resolveWorkspacePathReal(request.workspace, request.dataset, this.config)
     const table = await loadTable(absolute, this.config, request.signal)
     const result = applyCleanRules(table, request.rules, { signal: request.signal })
 
     let writtenPath: string | undefined
     if (!dryRun && request.outputPath !== undefined) {
-      const outputAbsolute = resolveWorkspacePath(request.workspace, request.outputPath, this.config)
+      const outputAbsolute = await resolveWorkspacePathReal(request.workspace, request.outputPath, this.config)
       if (outputAbsolute === absolute) {
         throw new Error(`outputPath ${JSON.stringify(request.outputPath)} would overwrite the input dataset; choose a different path`)
       }
@@ -224,7 +224,7 @@ export class LocalDataQualityService extends DataQualityService {
   /** @inheritdoc DataQualityService.verifyDataset */
   override async verifyDataset(request: VerifyRequest): Promise<VerifyReport> {
     throwIfAborted(request.signal)
-    const absolute = resolveWorkspacePath(request.workspace, request.dataset, this.config)
+    const absolute = await resolveWorkspacePathReal(request.workspace, request.dataset, this.config)
     const table = await loadTable(absolute, this.config, request.signal)
     const outcome = verifyTable(table, request.rules, {
       evidenceRowLimit: this.config.evidenceRowLimit,
@@ -250,7 +250,7 @@ export class LocalDataQualityService extends DataQualityService {
 
   /** @inheritdoc DataQualityService.verifyCitations */
   override async verifyCitations(request: CitationCheckRequest): Promise<CitationCheckResult> {
-    const absolute = resolveWorkspacePath(this.serviceRoot(), request.dataset, this.config)
+    const absolute = await resolveWorkspacePathReal(this.serviceRoot(), request.dataset, this.config)
     const document = await loadDocument(absolute, this.config)
     const result = checkCitations(document, request.citations, this.config.defaultTolerance)
     const verified = result.results.filter((entry) => entry.status === 'verified').length
