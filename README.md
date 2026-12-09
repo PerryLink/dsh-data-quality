@@ -18,10 +18,10 @@
 [安装](#三步上手) · [配置](#配置) · [FAQ](#faq) · [简体中文](README.md) · [English](README.en.md) · [Español](README.es.md) · [Português](README.pt.md) · [हिन्दी](README.hi.md)
 
 [![License](https://img.shields.io/badge/license-Apache--2.0-3366CC?style=flat-square&labelColor=2B3245)](LICENSE)
-[![DSH](https://img.shields.io/badge/DSH-%E2%89%A50.2.1%20%3C0.3.0-4B67B4?style=flat-square&labelColor=2B3245)](#兼容性)
+[![DSH](https://img.shields.io/badge/DSH-%E2%89%A50.2.2%20%3C0.3.0-4B67B4?style=flat-square&labelColor=2B3245)](#兼容性)
 [![npm](https://img.shields.io/npm/v/dsh-data-quality?style=flat-square&labelColor=2B3245&color=CB3837)](https://www.npmjs.com/package/dsh-data-quality)
 [![CI](https://img.shields.io/github/actions/workflow/status/PerryLink/dsh-data-quality/ci.yml?branch=main&label=CI&style=flat-square&labelColor=2B3245)](https://github.com/PerryLink/dsh-data-quality/actions/workflows/ci.yml)
-[![Node](https://img.shields.io/badge/node-%5E22.19%20%7C%7C%20%3E%3D24.9-339933?style=flat-square&labelColor=2B3245)](#兼容性)
+[![Node](https://img.shields.io/badge/node-%5E24.22%20%7C%7C%20%3E%3D26.13-339933?style=flat-square&labelColor=2B3245)](#兼容性)
 
 [![Stars](https://img.shields.io/github/stars/PerryLink/dsh-data-quality?style=flat-square&labelColor=2B3245)](https://github.com/PerryLink/dsh-data-quality/stargazers)
 [![npm downloads](https://img.shields.io/npm/dm/dsh-data-quality?style=flat-square&labelColor=2B3245&color=CB3837)](https://www.npmjs.com/package/dsh-data-quality)
@@ -327,7 +327,7 @@ profile patch 覆盖示例：
 
 ## 与其他 DSH 插件的互操作性
 
-已对照本仓声明的宿主走廊（`>=0.2.1-0 <0.3.0 || >=0.2.2-0 <0.3.0`）与 `dsh-plugin-guide` 的插件契约验证。
+已对照本仓声明的宿主走廊（`>=0.2.2-0 <0.3.0`）与 `dsh-plugin-guide` 的插件契约验证。
 
 本插件**不干扰**其他插件：
 
@@ -346,7 +346,7 @@ profile patch 覆盖示例：
 | 维度 | 状态 |
 |---|---|
 | Harness | DeepSeek Harness `dsh-v0.2.2-rc.4`（2026-11-18 已适配）：peer 区间已接纳 alpha.2 线；该线上 `Session.append` 的第三参仅对表面事件类型存在且为 `SurfaceIntent`，因此审计门控仍为跳过、storage-domain 报告仍是持久副本。已于 2026-11-18 核验（三把 typecheck 尺子 + 全量测试绿）。 |
-| Node | `^22.19.0 \|\| >=24.9.0` |
+| Node | `^24.22.3 \|\| >=26.13.1` |
 | 包管理器 | `pnpm@11.7.0` |
 | 平台 | Windows / macOS / Linux（纯宿主插件） |
 | 模型 | 文本模型完全支持；无需额外模型能力 |
@@ -364,7 +364,7 @@ profile patch 覆盖示例：
 ## 开发
 
 ```sh
-pnpm install                                                     # node ^22.19 || >=24.9
+pnpm install                                                     # node ^24.22 || >=26.13
 pnpm run typecheck && pnpm run typecheck:ci && pnpm run typecheck:checkout
 pnpm test                                                        # vitest
 pnpm run build                                                   # tsdown 产物 + d.ts 收尾

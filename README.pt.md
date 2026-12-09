@@ -7,6 +7,8 @@
 
 # dsh-data-quality
 
+Versão atual `0.3.30`.
+
 **Pare de fazer o modelo calcular: entregue um CSV e receba um perfil, um dataset limpo e um relatório que você pode reabrir.**
 
 Um plugin determinista de qualidade de dados para o DeepSeek Harness: contagens de linhas e colunas, taxas de ausentes, linhas duplicadas, tipos inferidos, um scorecard DAMA de seis dimensões e sete tipos de regras de verificação — tudo calculado em TypeScript puro dentro do processo do harness, com relatórios persistidos no domínio de armazenamento, `data_quality`.
@@ -16,10 +18,10 @@ Um plugin determinista de qualidade de dados para o DeepSeek Harness: contagens 
 [Instalar](#instalação-em-três-passos) · [Configuração](#configuração) · [FAQ](#faq) · [简体中文](README.md) · [English](README.en.md) · [Español](README.es.md) · [Português](README.pt.md) · [हिन्दी](README.hi.md)
 
 [![License](https://img.shields.io/badge/license-Apache--2.0-3366CC?style=flat-square&labelColor=2B3245)](LICENSE)
-[![DSH](https://img.shields.io/badge/DSH-%E2%89%A50.2.1%20%3C0.3.0-4B67B4?style=flat-square&labelColor=2B3245)](#compatibilidade)
+[![DSH](https://img.shields.io/badge/DSH-%E2%89%A50.2.2%20%3C0.3.0-4B67B4?style=flat-square&labelColor=2B3245)](#compatibilidade)
 [![npm](https://img.shields.io/npm/v/dsh-data-quality?style=flat-square&labelColor=2B3245&color=CB3837)](https://www.npmjs.com/package/dsh-data-quality)
 [![CI](https://img.shields.io/github/actions/workflow/status/PerryLink/dsh-data-quality/ci.yml?branch=main&label=CI&style=flat-square&labelColor=2B3245)](https://github.com/PerryLink/dsh-data-quality/actions/workflows/ci.yml)
-[![Node](https://img.shields.io/badge/node-%5E22.19%20%7C%7C%20%3E%3D24.9-339933?style=flat-square&labelColor=2B3245)](#compatibilidade)
+[![Node](https://img.shields.io/badge/node-%5E24.22%20%7C%7C%20%3E%3D26.13-339933?style=flat-square&labelColor=2B3245)](#compatibilidade)
 
 [![Stars](https://img.shields.io/github/stars/PerryLink/dsh-data-quality?style=flat-square&labelColor=2B3245)](https://github.com/PerryLink/dsh-data-quality/stargazers)
 [![npm downloads](https://img.shields.io/npm/dm/dsh-data-quality?style=flat-square&labelColor=2B3245&color=CB3837)](https://www.npmjs.com/package/dsh-data-quality)
@@ -325,7 +327,7 @@ Não — o modelo não faz aritmética aqui. Contagens de linhas, taxas de ausen
 
 ## Interoperabilidade com outros plugins DSH
 
-Verificado contra o corredor de host que este repositório declara (`>=0.2.1-0 <0.3.0 || >=0.2.2-0 <0.3.0`) e o contrato de plugins do `dsh-plugin-guide`.
+Verificado contra o corredor de host que este repositório declara (`>=0.2.2-0 <0.3.0`) e o contrato de plugins do `dsh-plugin-guide`.
 
 Este plugin **não interfere** com outros plugins:
 
@@ -344,7 +346,7 @@ Evidência estática: o emblema histórico de verificação do `dsh-plugin-docto
 | Superfície | Estado |
 |---|---|
 | Harness | DeepSeek Harness `dsh-v0.2.2-rc.4` (adaptado em 2026-11-18): o intervalo de peers admite a linha alpha.2; aí o terceiro parâmetro de `Session.append` existe apenas para tipos de superfície e é um `SurfaceIntent`, por isso a porta de auditoria continua a omitir e o relatório do domínio de armazenamento continua a ser a cópia durável. Verificado em 2026-11-18 (três réguas de typecheck + suite completa verde). |
-| Node | `^22.19.0 \|\| >=24.9.0` |
+| Node | `^24.22.3 \|\| >=26.13.1` |
 | Gestor de pacotes | `pnpm@11.7.0` |
 | Plataforma | Windows / macOS / Linux (plugin só de host) |
 | Modelo | Modelos de texto totalmente suportados; sem capacidade extra de modelo |
@@ -362,7 +364,7 @@ Evidência estática: o emblema histórico de verificação do `dsh-plugin-docto
 ## Desenvolvimento
 
 ```sh
-pnpm install                                                     # node ^22.19 || >=24.9
+pnpm install                                                     # node ^24.22 || >=26.13
 pnpm run typecheck && pnpm run typecheck:ci && pnpm run typecheck:checkout
 pnpm test                                                        # vitest
 pnpm run build                                                   # saída do tsdown + ajustes de d.ts

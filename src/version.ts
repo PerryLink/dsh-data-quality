@@ -5,7 +5,7 @@
  */
 
 /** The package version reported in persisted reports. */
-export const VERSION = '0.3.22'
+export const VERSION = '0.3.30'
 
 /**
  * Version of the persisted report schema. Bump it whenever a report's

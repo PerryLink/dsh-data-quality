@@ -3,6 +3,10 @@ name: Release
 on:
   push:
     tags: ['v*']
+  # Manual fallback: dispatch this workflow with the release tag selected as
+  # the ref, so GITHUB_REF_NAME still names the version. A tag created through
+  # the API by a bot does not fire `push.tags`.
+  workflow_dispatch:
 
 jobs:
   publish:
@@ -19,7 +23,7 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
           cache: pnpm
           # No `registry-url` on purpose: it writes
           # `//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}` into a local

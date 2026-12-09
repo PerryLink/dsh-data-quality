@@ -7,6 +7,8 @@
 
 # dsh-data-quality
 
+वर्तमान संस्करण `0.3.30`।
+
 **मॉडल से हिसाब कराना बंद करें — एक CSV दें और ऐसा प्रोफ़ाइल, साफ़ डेटासेट व रिपोर्ट पाएँ जिसे आप दोबारा खोल सकें।**
 
 DeepSeek Harness के लिए निर्धारणात्मक डेटा-गुणवत्ता प्लगइन: पंक्ति/स्तंभ गिनती, अनुपस्थिति दर, डुप्लिकेट पंक्तियाँ, अनुमानित प्रकार, छह-आयामी DAMA स्कोरकार्ड और सात प्रकार के सत्यापन नियम — सारी गणना harness प्रक्रिया के भीतर शुद्ध TypeScript में, रिपोर्ट, `data_quality` स्टोरेज डोमेन में सहेजी जाती हैं।
@@ -16,10 +18,10 @@ DeepSeek Harness के लिए निर्धारणात्मक डे
 [इंस्टॉल](#तीन-चरणों-में-शुरुआत) · [कॉन्फ़िगरेशन](#कॉन्फ़िगरेशन) · [FAQ](#faq) · [简体中文](README.md) · [English](README.en.md) · [Español](README.es.md) · [Português](README.pt.md) · [हिन्दी](README.hi.md)
 
 [![License](https://img.shields.io/badge/license-Apache--2.0-3366CC?style=flat-square&labelColor=2B3245)](LICENSE)
-[![DSH](https://img.shields.io/badge/DSH-%E2%89%A50.2.1%20%3C0.3.0-4B67B4?style=flat-square&labelColor=2B3245)](#संगतता)
+[![DSH](https://img.shields.io/badge/DSH-%E2%89%A50.2.2%20%3C0.3.0-4B67B4?style=flat-square&labelColor=2B3245)](#संगतता)
 [![npm](https://img.shields.io/npm/v/dsh-data-quality?style=flat-square&labelColor=2B3245&color=CB3837)](https://www.npmjs.com/package/dsh-data-quality)
 [![CI](https://img.shields.io/github/actions/workflow/status/PerryLink/dsh-data-quality/ci.yml?branch=main&label=CI&style=flat-square&labelColor=2B3245)](https://github.com/PerryLink/dsh-data-quality/actions/workflows/ci.yml)
-[![Node](https://img.shields.io/badge/node-%5E22.19%20%7C%7C%20%3E%3D24.9-339933?style=flat-square&labelColor=2B3245)](#संगतता)
+[![Node](https://img.shields.io/badge/node-%5E24.22%20%7C%7C%20%3E%3D26.13-339933?style=flat-square&labelColor=2B3245)](#संगतता)
 
 [![Stars](https://img.shields.io/github/stars/PerryLink/dsh-data-quality?style=flat-square&labelColor=2B3245)](https://github.com/PerryLink/dsh-data-quality/stargazers)
 [![npm downloads](https://img.shields.io/npm/dm/dsh-data-quality?style=flat-square&labelColor=2B3245&color=CB3837)](https://www.npmjs.com/package/dsh-data-quality)
@@ -325,7 +327,7 @@ isError=true; error.message=rule 0: unknown column "nope" (columns: fund_code, f
 
 ## अन्य DSH प्लगइनों के साथ इंटरऑपरेबिलिटी
 
-इस रेपो द्वारा घोषित होस्ट कॉरिडोर (`>=0.2.1-0 <0.3.0 || >=0.2.2-0 <0.3.0`) और `dsh-plugin-guide` के प्लगिन अनुबंध के विरुद्ध सत्यापित।
+इस रेपो द्वारा घोषित होस्ट कॉरिडोर (`>=0.2.2-0 <0.3.0`) और `dsh-plugin-guide` के प्लगिन अनुबंध के विरुद्ध सत्यापित।
 
 यह प्लगिन अन्य प्लगिनों में **हस्तक्षेप नहीं** करता:
 
@@ -344,7 +346,7 @@ isError=true; error.message=rule 0: unknown column "nope" (columns: fund_code, f
 | सतह | स्थिति |
 |---|---|
 | Harness | DeepSeek Harness `dsh-v0.2.2-rc.4` (2026-11-18 को अनुकूलित): peer रेंज अब alpha.2 लाइन को स्वीकार करती है; वहाँ `Session.append` का तीसरा पैरामीटर केवल सरफ़ेस-योग्य प्रकारों के लिए होता है और वह `SurfaceIntent` है, इसलिए ऑडिट गेट अब भी छोड़ता है और storage-domain रिपोर्ट ही टिकाऊ प्रति रहती है। 2026-11-18 को सत्यापित (तीन typecheck रूलर + पूरी टेस्ट सूट हरी)। |
-| Node | `^22.19.0 \|\| >=24.9.0` |
+| Node | `^24.22.3 \|\| >=26.13.1` |
 | पैकेज मैनेजर | `pnpm@11.7.0` |
 | प्लेटफ़ॉर्म | Windows / macOS / Linux (केवल होस्ट प्लगिन) |
 | मॉडल | टेक्स्ट मॉडल पूरी तरह समर्थित; कोई अतिरिक्त मॉडल क्षमता आवश्यक नहीं |
@@ -362,7 +364,7 @@ isError=true; error.message=rule 0: unknown column "nope" (columns: fund_code, f
 ## डेवलपमेंट
 
 ```sh
-pnpm install                                                     # node ^22.19 || >=24.9
+pnpm install                                                     # node ^24.22 || >=26.13
 pnpm run typecheck && pnpm run typecheck:ci && pnpm run typecheck:checkout
 pnpm test                                                        # vitest
 pnpm run build                                                   # tsdown आउटपुट + d.ts सुधार

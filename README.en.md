@@ -18,10 +18,10 @@ Last verified on DeepSeek Harness `dsh-v0.2.3-alpha.4` (2026-12-05).
 [Install](#three-step-setup) · [Configuration](#configuration) · [FAQ](#faq) · [简体中文](README.md) · [English](README.en.md) · [Español](README.es.md) · [Português](README.pt.md) · [हिन्दी](README.hi.md)
 
 [![License](https://img.shields.io/badge/license-Apache--2.0-3366CC?style=flat-square&labelColor=2B3245)](LICENSE)
-[![DSH](https://img.shields.io/badge/DSH-%E2%89%A50.2.1%20%3C0.3.0-4B67B4?style=flat-square&labelColor=2B3245)](#compatibility)
+[![DSH](https://img.shields.io/badge/DSH-%E2%89%A50.2.2%20%3C0.3.0-4B67B4?style=flat-square&labelColor=2B3245)](#compatibility)
 [![npm](https://img.shields.io/npm/v/dsh-data-quality?style=flat-square&labelColor=2B3245&color=CB3837)](https://www.npmjs.com/package/dsh-data-quality)
 [![CI](https://img.shields.io/github/actions/workflow/status/PerryLink/dsh-data-quality/ci.yml?branch=main&label=CI&style=flat-square&labelColor=2B3245)](https://github.com/PerryLink/dsh-data-quality/actions/workflows/ci.yml)
-[![Node](https://img.shields.io/badge/node-%5E22.19%20%7C%7C%20%3E%3D24.9-339933?style=flat-square&labelColor=2B3245)](#compatibility)
+[![Node](https://img.shields.io/badge/node-%5E24.22%20%7C%7C%20%3E%3D26.13-339933?style=flat-square&labelColor=2B3245)](#compatibility)
 
 [![Stars](https://img.shields.io/github/stars/PerryLink/dsh-data-quality?style=flat-square&labelColor=2B3245)](https://github.com/PerryLink/dsh-data-quality/stargazers)
 [![npm downloads](https://img.shields.io/npm/dm/dsh-data-quality?style=flat-square&labelColor=2B3245&color=CB3837)](https://www.npmjs.com/package/dsh-data-quality)
@@ -333,7 +333,7 @@ No — the model does not do arithmetic here. Row counts, missing rates, quantil
 
 ## Interoperability with other DSH plugins
 
-Verified against the host corridor this repository declares (`>=0.2.1-0 <0.3.0 || >=0.2.2-0 <0.3.0`) and the plugin contract in `dsh-plugin-guide`.
+Verified against the host corridor this repository declares (`>=0.2.2-0 <0.3.0`) and the plugin contract in `dsh-plugin-guide`.
 
 This plugin **does not interfere** with other plugins:
 
@@ -352,7 +352,7 @@ Static evidence: this repository's historical `dsh-plugin-doctor` verification b
 | Surface | Status |
 |---|---|
 | Harness | DeepSeek Harness `dsh-v0.2.2-rc.4` (adapted 2026-11-18): the peer range now admits the alpha.2 line; there `Session.append`'s third parameter exists only for surface-eligible types and is a `SurfaceIntent`, so the audit gate still skips and the storage-domain report stays the durable copy. Verified 2026-11-18 (three typecheck rulers + full test suite green). |
-| Node | `^22.19.0 \|\| >=24.9.0` |
+| Node | `^24.22.3 \|\| >=26.13.1` |
 | Package manager | `pnpm@11.7.0` |
 | Platform | Windows / macOS / Linux (host-only plugin) |
 | Model | Text models fully supported; no extra model capability required |
@@ -370,7 +370,7 @@ Static evidence: this repository's historical `dsh-plugin-doctor` verification b
 ## Development
 
 ```sh
-pnpm install                                                     # node ^22.19 || >=24.9
+pnpm install                                                     # node ^24.22 || >=26.13
 pnpm run typecheck && pnpm run typecheck:ci && pnpm run typecheck:checkout
 pnpm test                                                        # vitest
 pnpm run build                                                   # tsdown output + d.ts fixups
