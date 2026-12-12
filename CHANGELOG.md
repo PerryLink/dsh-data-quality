@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.3.31] - 2026-12-12
+
+- Compatibility: verify against DeepSeek Harness 0.3.0-alpha.1 and refresh the five-language README verification stamps; declared ranges are aligned to 0.3.0-alpha.1 (engines.dsh/peers only gain >=0.3.0-0 <0.4.0-0 where the previous range did not already admit it).
+
 ### Tooling
 
 - **One declared host corridor, one version source.** `engines.dsh` is now the single range `>=0.2.2-0 <0.3.0` (the appended `>=0.2.3-0 <0.3.0-0` arm is gone), `engines.node` matches the 0.2.3-alpha.4 host floor (`^24.22.3 || >=26.13.1`), and `dsh.manifestVersion` is declared as `1`. `src/version.ts` now reports the package version (`0.3.30`) instead of the stale `0.3.22`; `scripts/check-version-sync.mjs` (`pnpm run check:version`, wired into `pnpm run check`) fails when the five READMEs, `src/version.ts`, or `dshWorkshop.compatibility.dshVersions` drift from `package.json`, and `scripts/check-published.mjs` (`pnpm run check:published`, advisory) compares the repository version with the npm `latest` tag. The compat workflow probes `0.2.2-rc.5` (npm latest) and `0.2.3-alpha.4` (npm alpha) with Node 24. `peerDependencies` ranges are left as-is; the host reads `engines.dsh` alone.

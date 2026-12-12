@@ -22,6 +22,7 @@ import {
   type SessionLogOffset,
 } from '@deepseek-ai/dsh-session'
 import { ArraySessionData } from '@deepseek-ai/dsh-session-data'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
 import SessionStore from '@deepseek-ai/dsh-session-store'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import Storage from '@deepseek-ai/dsh-storage'
@@ -68,7 +69,10 @@ export interface CreateLiveOptions {
  */
 export function createLive(ctx: Context, id: SessionId, options: CreateLiveOptions = {}): Session {
   const header = buildSessionHeader(id, options.meta)
-  const data = new ArraySessionData(checkSessionLog(id, header, options.seed, options.inheritedEventCount, 'snapshot'))
+  const data = new ArraySessionData(
+    checkSessionLog(id, header, options.seed, options.inheritedEventCount, 'snapshot'),
+    ctx.sessionData,
+  )
   const session = ctx.sessions.prepare(data, { mode: 'create' })
   ctx.effect(function* () {
     yield ctx.sessions.enter(session)
@@ -86,6 +90,9 @@ export function createLive(ctx: Context, id: SessionId, options: CreateLiveOptio
 export async function mountBase(sessionId: string): Promise<BaseHarness> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  // 0.3.0: data and the projection registry bind the `sessionData` service, so
+  // the provider must load before the registry that injects it.
+  await ctx.plugin(PersistedSessionDataService)
   await ctx.plugin(Storage)
   const storageRoot = await mkdtemp(path.join(tmpdir(), 'dq-store-'))
   await ctx.plugin({ apply: jsonApply, Config: jsonConfig, inject: ['storage'] }, { root: storageRoot })

@@ -25,7 +25,8 @@ const CallId = (id) => id
 
 /** Create a live Session through the alpha.4 data/prepare path (replaces ctx.sessions.create). */
 const createLive = (ctx, id, meta) => {
-  const data = new ArraySessionData(checkSessionLog(id, buildSessionHeader(id, meta), undefined, undefined, 'snapshot'))
+  // 0.3.0: array data binds the creating `sessionData` service (second argument).
+  const data = new ArraySessionData(checkSessionLog(id, buildSessionHeader(id, meta), undefined, undefined, 'snapshot'), ctx.sessionData)
   const session = ctx.sessions.prepare(data, { mode: 'create' })
   ctx.effect(function* () {
     yield ctx.sessions.enter(session)

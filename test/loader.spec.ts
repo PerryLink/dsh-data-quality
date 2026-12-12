@@ -76,7 +76,9 @@ beforeAll(async () => {
   ].join('\n')
   cordisPath = path.join(workspace, 'cordis.yml')
   await writeFile(cordisPath, cordis)
-})
+  // The rebuild plus fixture setup can exceed Vitest's default 10s hook budget
+  // on a loaded machine; the suite's own process has 120s to finish.
+}, 120_000)
 
 afterAll(async () => {
   const roots = [workspace, storageRoot].filter((dir) => dir !== '')
