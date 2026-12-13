@@ -344,7 +344,7 @@ Evidencia estática: la insignia histórica de verificación de `dsh-plugin-doct
 
 | Superficie | Estado |
 |---|---|
-| Harness | DeepSeek Harness `dsh-v0.2.2-rc.4` (adaptado el 2026-11-18): el rango de peers admite la línea alpha.2; allí el tercer parámetro de `Session.append` existe solo para tipos de superficie y es un `SurfaceIntent`, así que la puerta de auditoría sigue omitiendo y el informe del dominio de almacenamiento sigue siendo la copia duradera. Verificado el 2026-11-18 (tres reglas de typecheck + suite completa en verde). |
+| Harness | DeepSeek Harness `dsh-v0.3.0-rc.1` (adaptado el 2026-11-18): el rango de peers admite la línea alpha.2; allí el tercer parámetro de `Session.append` existe solo para tipos de superficie y es un `SurfaceIntent`, así que la puerta de auditoría sigue omitiendo y el informe del dominio de almacenamiento sigue siendo la copia duradera. Verificado el 2026-12-12 (tres reglas de typecheck + suite completa en verde). |
 | Node | `^24.22.3 \|\| >=26.13.1` |
 | Gestor de paquetes | `pnpm@11.7.0` |
 | Plataforma | Windows / macOS / Linux (plugin solo de host) |
