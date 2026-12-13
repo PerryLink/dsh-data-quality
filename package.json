@@ -27,10 +27,10 @@
     "SUMMARY.md",
     "THIRD_PARTY_NOTICES.md",
     "README.md",
-    "README.en.md",
-    "README.es.md",
-    "README.pt.md",
-    "README.hi.md",
+    "README-en.md",
+    "README-es.md",
+    "README-pt.md",
+    "README-hi.md",
     "docs/assets/*",
     "LICENSE",
     "locale/*.json",
@@ -175,6 +175,6 @@
     "type": "individual",
     "url": "https://github.com/sponsors/PerryLink"
   },
-  "version": "0.3.32",
+  "version": "0.3.33",
   "icon": "icon.svg"
 }

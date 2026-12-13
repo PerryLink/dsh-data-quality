@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Five-language README sync gate. After the dotted-name migration README.md is
-// the Chinese primary edition and README.en.md is the English source of truth.
+// the Chinese primary edition and README-en.md is the English source of truth.
 // Every README must carry the same number of `## ` sections, the same install
 // command, the unified five-language switcher, and every configuration-table
 // key. Section headings may be translated.
@@ -9,10 +9,10 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
-const FILES = ['README.md', 'README.en.md', 'README.es.md', 'README.pt.md', 'README.hi.md']
-const SOURCE = 'README.en.md'
+const FILES = ['README.md', 'README-en.md', 'README-es.md', 'README-pt.md', 'README-hi.md']
+const SOURCE = 'README-en.md'
 const INSTALL_COMMAND = 'dsh plugin --profile <name> add dsh-data-quality'
-const SWITCHER = '[简体中文](README.md) · [English](README.en.md) · [Español](README.es.md) · [Português](README.pt.md) · [हिन्दी](README.hi.md)'
+const SWITCHER = '[简体中文](README.md) · [English](README-en.md) · [Español](README-es.md) · [Português](README-pt.md) · [हिन्दी](README-hi.md)'
 
 const failures = []
 const read = (file) => {
