@@ -7,7 +7,7 @@
 
 # dsh-data-quality
 
-Versión actual `0.3.33`.
+Versión actual `0.3.34`.
 
 **Deja de hacer que el modelo calcule: dale un CSV y recibe un perfil, un dataset limpio y un informe que puedes reabrir.**
 
@@ -47,9 +47,9 @@ Dale un CSV al modelo y `dsh-data-quality` lo lee como un dataset estructurado y
   <img src="https://raw.githubusercontent.com/PerryLink/dsh-data-quality/main/docs/assets/dsh-data-quality-flow-v5-light.svg" width="100%" alt="Estructura de dsh-data-quality: un dataset de solo lectura (.csv/.tsv/.json/.jsonl con maxRows 200000 y maxFileSizeMB 64) se abre en abanico a los instrumentos deterministas profile, clean y verify; clean además escribe el perfil clean-diff antes/después y entrega su tabla de salida a verify; todas las ejecuciones confluyen en el libro de informes del dominio data_quality con el reportKey determinista, y el cable de relectura contrasta las citas con el dataset: verified / mismatch / not-found / unverifiable">
 </picture>
 
-![dsh-data-quality: ejecución real de terminal](https://raw.githubusercontent.com/PerryLink/dsh-data-quality/main/docs/assets/dsh-data-quality-demo.gif)
+![dsh-data-quality: mockup ilustrativo (salida real renderizada) de terminal](https://raw.githubusercontent.com/PerryLink/dsh-data-quality/main/docs/assets/dsh-data-quality-demo.gif)
 
-*Repetición animada de una ejecución real registrada en este repositorio.*
+*Mockup ilustrativo: fotogramas animados renderizados a partir de la salida real del comando en este repositorio (no es una captura de pantalla).*
 
 ## Instalación en tres pasos
 

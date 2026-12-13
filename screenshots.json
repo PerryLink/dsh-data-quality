@@ -3,12 +3,14 @@
     "path": "docs/assets/dsh-data-quality-hero.png",
     "kind": "hero",
     "alt": "dsh-data-quality terminal output",
-    "caption": "Real dsh-data-quality test run; 174 tests passed."
+    "caption": "Illustrative mockup: rendered from dsh-data-quality test run; 174 tests passed.",
+    "illustrative": true
   },
   {
     "path": "docs/assets/dsh-data-quality-demo.gif",
     "kind": "demo",
     "alt": "Animated dsh-data-quality terminal session",
-    "caption": "The same run, assembled line by line."
+    "caption": "Illustrative mockup: The same run, assembled line by line.",
+    "illustrative": true
   }
 ]

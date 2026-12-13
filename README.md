@@ -7,7 +7,7 @@
 
 # dsh-data-quality
 
-当前版本 `0.3.33`。
+当前版本 `0.3.34`。
 
 **让模型不再心算数据——一份 CSV 进去，拿回可回查的梳理、清洗与核查报告。**
 
@@ -40,9 +40,9 @@ dsh plugin --profile <name> add dsh-data-quality
 
 ## 它是什么
 
-![dsh-data-quality 真实终端运行](https://raw.githubusercontent.com/PerryLink/dsh-data-quality/main/docs/assets/dsh-data-quality-demo.gif)
+![dsh-data-quality 终端输出示意渲染](https://raw.githubusercontent.com/PerryLink/dsh-data-quality/main/docs/assets/dsh-data-quality-demo.gif)
 
-*本仓库一次真实运行的动图回放。*
+*示意动图（Illustrative mockup）：由本仓库真实命令输出渲染的示意帧，不是真实截图。*
 
 给模型一份 CSV，`dsh-data-quality` 先把它读成结构化数据集，再用纯函数算出你应该知道的一切：多少行多少列、哪些列是混合类型、缺了多少、重复了多少、数值分布和离群点长什么样，最后给出一张 DAMA 六维计分卡。清洗和核查都用声明式规则表达，跑完把报告写进 `data_quality` 存储域并返回一个 `reportKey`——模型看到的每个数字都能凭这个键回查，而不是由模型自己"感觉"出来。所有计算都是 harness 进程内的 TypeScript：无网络、无凭据、无外部进程、无模型调用。
 

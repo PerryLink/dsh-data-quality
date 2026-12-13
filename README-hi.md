@@ -7,7 +7,7 @@
 
 # dsh-data-quality
 
-वर्तमान संस्करण `0.3.33`।
+वर्तमान संस्करण `0.3.34`।
 
 **मॉडल से हिसाब कराना बंद करें — एक CSV दें और ऐसा प्रोफ़ाइल, साफ़ डेटासेट व रिपोर्ट पाएँ जिसे आप दोबारा खोल सकें।**
 
@@ -47,9 +47,9 @@ dsh plugin --profile <name> add dsh-data-quality
   <img src="https://raw.githubusercontent.com/PerryLink/dsh-data-quality/main/docs/assets/dsh-data-quality-flow-v5-light.svg" width="100%" alt="dsh-data-quality संरचना: एक रीड-ओनली डेटासेट (.csv/.tsv/.json/.jsonl, maxRows 200000 और maxFileSizeMB 64) profile, clean और verify तीन नियतात्मक इंस्ट्रूमेंट में फैलता है; clean अलग से clean-diff पहले/बाद प्रोफ़ाइल लिखता है और अपनी आउटपुट तालिका verify को देता है; सभी रन data_quality डोमेन के रिपोर्ट लेजर में जुड़ते हैं जिसकी कुंजी नियतात्मक reportKey है, और रीड-बैक तार उद्धरणों को डेटासेट से मिलाता है: verified / mismatch / not-found / unverifiable">
 </picture>
 
-![dsh-data-quality का असली टर्मिनल रन](https://raw.githubusercontent.com/PerryLink/dsh-data-quality/main/docs/assets/dsh-data-quality-demo.gif)
+![dsh-data-quality का इलस्ट्रेटिव टर्मिनल-आउटपुट रेंडर](https://raw.githubusercontent.com/PerryLink/dsh-data-quality/main/docs/assets/dsh-data-quality-demo.gif)
 
-*इस रिपॉज़िटरी में दर्ज असली रन का एनिमेटेड रीप्ले।*
+*इलस्ट्रेटिव मॉकअप: इस रिपॉज़िटरी में असली कमांड आउटपुट से रेंडर किए गए एनिमेटेड फ़्रेम (स्क्रीनशॉट नहीं)।*
 
 ## तीन चरणों में शुरुआत
 

@@ -7,7 +7,7 @@
 
 # dsh-data-quality
 
-Current version `0.3.33`.
+Current version `0.3.34`.
 
 **Stop making the model do the math — hand it a CSV and get back a profile, a clean dataset, and a report you can re-open.**
 
@@ -174,9 +174,9 @@ Locators walk the dataset document: CSV/TSV load as `{ columns, rows }` (so `row
 
 ### Examples
 
-![dsh-data-quality: real terminal run](https://raw.githubusercontent.com/PerryLink/dsh-data-quality/main/docs/assets/dsh-data-quality-demo.gif)
+![dsh-data-quality: illustrative terminal-output render](https://raw.githubusercontent.com/PerryLink/dsh-data-quality/main/docs/assets/dsh-data-quality-demo.gif)
 
-*Animated replay of a real run recorded in this repository.*
+*Illustrative mockup: animated frames rendered from the real command output in this repository (not a screenshot).*
 
 These are the plugin's real entry points; install once, then call one.
 
