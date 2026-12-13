@@ -1,13 +1,12 @@
 <div align="center">
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/PerryLink/dsh-data-quality/main/docs/assets/dsh-data-quality-hero-en-dark.webp">
-  <img src="https://raw.githubusercontent.com/PerryLink/dsh-data-quality/main/docs/assets/dsh-data-quality-hero-en-light.webp" width="100%" alt="dsh-data-quality का छह-अक्षीय DAMA रडार: completeness 96.7%, uniqueness 90.0%, validity 91.4%, consistency 87.9%, timeliness 100.0%, और schema घोषित न होने पर accuracy अनिर्धारित (बिंदु-रेखा अक्ष, कोई मान नहीं); नीचे नियतात्मक reportKey का प्रारूप">
-</picture>
+<img src="https://raw.githubusercontent.com/PerryLink/dsh-data-quality/main/docs/assets/dsh-data-quality-tool-card-2026-12-13.png" width="100%" alt="dsh-data-quality का वास्तविक टूल-परिणाम कार्ड: DeepSeek Harness Web UI में data_profile कॉल खुला हुआ, उसके इनपुट आर्ग्युमेंट और टूल का वास्तविक आउटपुट">
+
+<sub>वास्तविक स्क्रीनशॉट (2026-12-13, DSH <code>dsh-v0.3.0-rc.1</code>): Web UI शामिल <code>fixtures/dirty-fund-holdings.csv</code> पर <code>data_profile</code> का परिणाम रेंडर करता है — 10 पंक्तियाँ × 6 स्तंभ, 1 डुप्लिकेट पंक्ति (10.0%), nav/nav_date/holding_value के मिश्रित-प्रकार संकेत और छह-आयामी DAMA स्कोरकार्ड (completeness 96.7%, uniqueness 90.0%, validity 91.4%, consistency 87.9%, timeliness 100.0%, accuracy अनिर्धारित)। सत्र टूल के वास्तविक आउटपुट से बना होस्ट-सत्यापित v4 fixture है, कोई mockup नहीं।</sub>
 
 # dsh-data-quality
 
-वर्तमान संस्करण `0.3.34`।
+वर्तमान संस्करण `0.3.35`।
 
 **मॉडल से हिसाब कराना बंद करें — एक CSV दें और ऐसा प्रोफ़ाइल, साफ़ डेटासेट व रिपोर्ट पाएँ जिसे आप दोबारा खोल सकें।**
 
@@ -377,6 +376,9 @@ pnpm pack
 - `scripts/loader-runner.mjs` वास्तविक Loader संयोजन शुरू करता है और बिना API कुंजी `fixtures/` पर प्रोफ़ाइल → क्लीन → सत्यापन श्रृंखला चलाता है।
 - रिलीज़: `node scripts/release.mjs <x.y.z>` (कभी push नहीं; tag `release.yml` को ट्रिगर करता है)।
 - README की छवियाँ [`scripts/gen-readme-assets.py`](scripts/gen-readme-assets.py) (Python + Pillow) से प्रोग्रामेटिक रूप से बनती हैं: हल्का/गहरा webp hero (छह-अक्षीय DAMA रडार), हाथ से लिखा दो-स्किन SVG संरचना चित्र और मापे गए चार्ट के लिए हल्का/गहरा webp; दोबारा चलाया जा सकता है।
+
+README का hero अब **वास्तविक टूल-परिणाम स्क्रीनशॉट** है, <code>docs/assets/dsh-data-quality-tool-card-2026-12-13.png</code>: सत्र fixture टूल के वास्तविक आउटपुट से <code>make-session.mjs</code> द्वारा बनाया गया, होस्ट के v4 रीडर से सत्यापित, अलग <code>DSH_HOME</code> में DSH <code>dsh-v0.3.0-rc.1</code> Web UI द्वारा रेंडर और Playwright से 1440×900 पर कैप्चर किया गया (2026-12-13; कैप्चर पाइपलाइन: <a href="https://github.com/PerryLink/deepseek-community-hub/blob/main/00-live/fleet-2026-12-13/assets/toolview-capture/README.md"><code>00-live/fleet-2026-12-13/assets/toolview-capture/README.md</code></a>)। निर्मित इनपुट का आधार <code>capture.json</code> के <code>input_constructed</code>/<code>input_construction</code> फ़ील्ड में दर्ज है; पुराने प्रोग्रामेटिक hero, फ़्लो डायग्राम और डेमो चित्र बाहरी लिंक के लिए <code>docs/assets/</code> में बने रहते हैं।
+
 
 Topics: `dsh`, `dsh-plugin`, `deepseek-harness`, `cordis`, `data-quality`, `data-cleaning`, `data-profiling`, `data-verification`
 

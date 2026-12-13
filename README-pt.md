@@ -1,13 +1,12 @@
 <div align="center">
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/PerryLink/dsh-data-quality/main/docs/assets/dsh-data-quality-hero-en-dark.webp">
-  <img src="https://raw.githubusercontent.com/PerryLink/dsh-data-quality/main/docs/assets/dsh-data-quality-hero-en-light.webp" width="100%" alt="Radar DAMA de seis eixos do dsh-data-quality: completeness 96.7%, uniqueness 90.0%, validity 91.4%, consistency 87.9%, timeliness 100.0% e accuracy não determinado sem um schema declarado (eixo tracejado, sem valor); abaixo, o formato determinístico do reportKey">
-</picture>
+<img src="https://raw.githubusercontent.com/PerryLink/dsh-data-quality/main/docs/assets/dsh-data-quality-tool-card-2026-12-13.png" width="100%" alt="Cartão real do resultado de dsh-data-quality: a chamada data_profile expandida na interface web do DeepSeek Harness, com os argumentos de entrada e a saída real">
+
+<sub>Captura real (2026-12-13, DSH <code>dsh-v0.3.0-rc.1</code>): a interface web renderiza o resultado de <code>data_profile</code> sobre o fixture incluído <code>fixtures/dirty-fund-holdings.csv</code> — 10 linhas × 6 colunas, 1 linha duplicada (10,0%), notas de tipos mistos em nav/nav_date/holding_value e o cartão DAMA de seis dimensões (completeness 96,7%, uniqueness 90,0%, validity 91,4%, consistency 87,9%, timeliness 100,0%, accuracy indeterminado). A sessão é um fixture v4 validado pelo host e construído com a saída real, não um mockup.</sub>
 
 # dsh-data-quality
 
-Versão atual `0.3.34`.
+Versão atual `0.3.35`.
 
 **Pare de fazer o modelo calcular: entregue um CSV e receba um perfil, um dataset limpo e um relatório que você pode reabrir.**
 
@@ -377,6 +376,9 @@ pnpm pack
 - `scripts/loader-runner.mjs` arranca a composição real do Loader e executa a cadeia perfil → limpeza → verificação contra `fixtures/` sem chave de API.
 - Release: `node scripts/release.mjs <x.y.z>` (nunca faz push; a tag dispara `release.yml`).
 - As imagens do README são geradas programaticamente por [`scripts/gen-readme-assets.py`](scripts/gen-readme-assets.py) (Python + Pillow): heroes webp claro/escuro (o radar DAMA de seis eixos), um SVG de estrutura escrito à mão em duas peles e webp claro/escuro para o gráfico medido; pode ser reexecutado.
+
+O hero do README é agora uma **captura real do cartão de resultado da ferramenta**, <code>docs/assets/dsh-data-quality-tool-card-2026-12-13.png</code>: a sessão fixture é construída a partir da saída real da ferramenta com <code>make-session.mjs</code>, validada pelo leitor v4 do host, renderizada pela interface web do DSH <code>dsh-v0.3.0-rc.1</code> num <code>DSH_HOME</code> isolado e capturada com Playwright a 1440×900 (2026-12-13; pipeline de captura: <a href="https://github.com/PerryLink/deepseek-community-hub/blob/main/00-live/fleet-2026-12-13/assets/toolview-capture/README.md"><code>00-live/fleet-2026-12-13/assets/toolview-capture/README.md</code></a>). A base da entrada construída fica registada em <code>capture.json</code> em <code>input_constructed</code>/<code>input_construction</code>; os banners hero antigos gerados, o diagrama de fluxo e as imagens de demonstração permanecem em <code>docs/assets/</code> para ligações externas.
+
 
 Topics: `dsh`, `dsh-plugin`, `deepseek-harness`, `cordis`, `data-quality`, `data-cleaning`, `data-profiling`, `data-verification`
 

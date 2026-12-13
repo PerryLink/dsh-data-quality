@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.3.35] - 2026-12-13
+
+### Changed
+
+- Docs: the five-language README hero is now a **real tool-result-card screenshot** instead of an illustrative banner — `docs/assets/dsh-data-quality-tool-card-2026-12-13.png`, captured with Playwright from the live DeepSeek Harness `dsh-v0.3.0-rc.1` Web UI rendering a fixture session whose tool result is this plugin's genuine `data_profile` output on the shipped `fixtures/dirty-fund-holdings.csv` (10 rows x 6 columns, 1 duplicate row / 10.0%, UTF-8) with the six-dimension DAMA scorecard (completeness 96.7%, uniqueness 90.0%, validity 91.4%, consistency 87.9%, timeliness 100.0%, accuracy undetermined); the same turn really called `data_verify` (not-null / unique / range / enum) and its per-row failure evidence is in the fixture session. `capture.json` and `screenshots.json` record the capture as `real: true` with the session fixture, generation command, selectors, assertions, sha256 and the `input_constructed` basis. README version lines synced to 0.3.35. Generated banner/flow/demo images stay in docs/assets. No code/API change.
+
 ## [0.3.34] - 2026-12-13
 
 ### Changed

@@ -1,13 +1,12 @@
 <div align="center">
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/PerryLink/dsh-data-quality/main/docs/assets/dsh-data-quality-hero-zh-dark.webp">
-  <img src="https://raw.githubusercontent.com/PerryLink/dsh-data-quality/main/docs/assets/dsh-data-quality-hero-zh-light.webp" width="100%" alt="dsh-data-quality 六维 DAMA 雷达：completeness 96.7%、uniqueness 90.0%、validity 91.4%、consistency 87.9%、timeliness 100.0%，accuracy 在未声明 schema 时为未判定（虚线轴，不填值）；底部为确定性 reportKey 格式 17 位 UTC 时间戳-profile-8 位指纹">
-</picture>
+<img src="https://raw.githubusercontent.com/PerryLink/dsh-data-quality/main/docs/assets/dsh-data-quality-tool-card-2026-12-13.png" width="100%" alt="dsh-data-quality 真实工具结果卡片：DeepSeek Harness Web UI 中 data_profile 工具调用展开后的输入参数与真实输出">
+
+<sub>真实截图（2026-12-13，DSH <code>dsh-v0.3.0-rc.1</code>）：Web UI 对 <code>data_profile</code> 工具结果的真实渲染，输入是仓内自带的 <code>fixtures/dirty-fund-holdings.csv</code>——10 行 × 6 列、1 条重复行（10.0%）、nav/nav_date/holding_value 列的混合类型提示，以及六维 DAMA 计分卡（completeness 96.7%、uniqueness 90.0%、validity 91.4%、consistency 87.9%、timeliness 100.0%、accuracy 未判定）。会话由工具真实输出构造成宿主校验通过的 v4 fixture，非示意图。</sub>
 
 # dsh-data-quality
 
-当前版本 `0.3.34`。
+当前版本 `0.3.35`。
 
 **让模型不再心算数据——一份 CSV 进去，拿回可回查的梳理、清洗与核查报告。**
 
@@ -377,6 +376,9 @@ pnpm pack
 - `scripts/loader-runner.mjs` 以真实 Loader 组合启动，并在无 API key 下对 `fixtures/` 执行 梳理 → 清洗 → 核查 链路。
 - 发布：`node scripts/release.mjs <x.y.z>`（绝不 push；tag 触发 `release.yml`）。
 - 配图由 [`scripts/gen-readme-assets.py`](scripts/gen-readme-assets.py) 程序化生成（Python + Pillow）：hero 为深浅双版 webp（六维 DAMA 雷达），结构图为手写双版 SVG，实测图为深浅双版 webp，可重复执行。
+
+README 的 hero 已换成**真实工具结果截图** <code>docs/assets/dsh-data-quality-tool-card-2026-12-13.png</code>：会话 fixture 由工具的真实输出经 <code>make-session.mjs</code> 构造并通过宿主 v4 读取器校验，再由隔离 <code>DSH_HOME</code> 中的 DSH <code>dsh-v0.3.0-rc.1</code> Web UI 渲染、Playwright 以 1440×900 截图（2026-12-13；采集管线见 <a href="https://github.com/PerryLink/deepseek-community-hub/blob/main/00-live/fleet-2026-12-13/assets/toolview-capture/README.md"><code>00-live/fleet-2026-12-13/assets/toolview-capture/README.md</code></a>）。输入构造依据记录在 <code>capture.json</code> 的 <code>input_constructed</code>/<code>input_construction</code> 字段；旧的可视素材（原 hero、结构图、演示 GIF）保留在 <code>docs/assets/</code> 供外链使用。
+
 
 Topics：`dsh`, `dsh-plugin`, `deepseek-harness`, `cordis`, `data-quality`, `data-cleaning`, `data-profiling`, `data-verification`
 

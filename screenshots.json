@@ -12,5 +12,38 @@
     "alt": "Animated dsh-data-quality terminal session",
     "caption": "Illustrative mockup: The same run, assembled line by line.",
     "illustrative": true
+  },
+  {
+    "path": "docs/assets/dsh-data-quality-tool-card-2026-12-13.png",
+    "kind": "tool-result-card",
+    "alt": "dsh-data-quality real tool-result card: the data_profile call expanded in the DeepSeek Harness Web UI, showing its input arguments and the tool's real output",
+    "caption": "Real screenshot: the DSH v0.3.0-rc.1 Web UI rendering the data_profile tool result from a fixture session whose cwd is the repo root — the shipped fixtures/dirty-fund-holdings.csv (10 rows x 6 columns, 1 duplicate row / 10.0%, mixed-type notes, UTF-8) and the deterministic six-dimension DAMA scorecard (completeness 96.7%, uniqueness 90.0%, validity 91.4%, consistency 87.9%, timeliness 100.0%, accuracy undetermined). The same turn really called data_verify with not-null / unique / range / enum rules and got per-row failure evidence. Inputs are the repo's own fixture plus a declarative rule set written for the capture; outputs are the genuine render text. Not a mockup.",
+    "real": true,
+    "dsh_version": "dsh-v0.3.0-rc.1",
+    "captured_at": "2026-12-13T14:01:18.663Z",
+    "viewport": "1440x900",
+    "session_fixture": "00-live/fleet-2026-12-13/assets/toolview-capture/fixtures-v/toolview-dsh-data-quality-20261213/session.v4.jsonl",
+    "session_fixture_sha256": "94d23a681b9b2def65dd33bffa19d482bb7e06a1a95078d8b95f199d50a717e3",
+    "session_id": "toolview-dsh-data-quality-20261213",
+    "generation_command": "DSH_HOME=<isolated> dsh web --no-open --port <p>  # then node fixtures-v/scripts/capture-real-v4.mjs <token-url-file> toolview-dsh-data-quality-20261213 data_profile docs/assets/dsh-data-quality-tool-card-2026-12-13.png capture-facts.json 输出bottom",
+    "selectors": {
+      "tool_card": "[data-tool=\"data_profile\"]",
+      "card_state_ok": "[data-tool=\"data_profile\"][data-state=\"ok\"]",
+      "expand_turn_process": "button[data-turn-process]",
+      "expand_tool_group": "button[data-process-activity]",
+      "expand_card": "[data-tool=\"data_profile\"] [data-disclosure-row]"
+    },
+    "assertions": [
+      "the fixture session declares 2 real tool calls (data_profile → data_verify) on the shipped fixtures/dirty-fund-holdings.csv; the capture expands the first, [data-tool=\"data_profile\"]",
+      "card data-state == \"ok\"; the turn activity group \"tools\" (\"已调用工具\") is expanded",
+      "card innerText contains \"data_profile\" and the real input path \"fixtures/dirty-fund-holdings.csv\"",
+      "card innerText shows \"Profile of fixtures/dirty-fund-holdings.csv: 10 rows x 6 columns\", \"Duplicate rows: 1 (10.0%)\", \"Encoding: UTF-8\"",
+      "card innerText shows the six-dimension DAMA scorecard: completeness 96.7% (58/60), uniqueness 90.0% (9/10), validity 91.4% (53/58), consistency 87.9% (51/58), timeliness 100.0% (9/9), accuracy undetermined",
+      "the same fixture session contains the real data_verify report: FAILED, with not-null 1/10, unique 4/10, range 3/10 and enum 1/10 failing rows as evidence",
+      "the output block was captured scrolled to the scorecard (card framing only, no content change)",
+      "zero page errors; viewport 1440x900; PNG ≤ 400 KB"
+    ],
+    "image_sha256": "d35388686712a2e03672a750357b9e0ac94d2bbd1c6dd3c087c82c2244d3eeed",
+    "image_bytes": 109111
   }
 ]
