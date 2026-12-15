@@ -305,6 +305,8 @@ describe('scalar parsers', () => {
     expect(parseDate('2026-08-01')).toBe(Date.UTC(2026, 7, 1))
     expect(parseDate('2026/8/2')).toBe(Date.UTC(2026, 7, 2))
     expect(parseDate('2026-08-01T10:30:00Z')).toBe(Date.UTC(2026, 7, 1, 10, 30))
+    expect(parseDate('2026-08-01T10:30:00+08:00')).toBe(Date.UTC(2026, 7, 1, 2, 30))
+    expect(parseDate('2026-08-01T10:30:00-05:30')).toBe(Date.UTC(2026, 7, 1, 16, 0))
     expect(parseDate('2026-13-01')).toBeUndefined()
     expect(parseDate('2026-02-30')).toBeUndefined()
     expect(parseDate('not-a-date')).toBeUndefined()
@@ -324,5 +326,18 @@ describe('scalar parsers', () => {
     expect(dateFormatOf('2026-08-01')).toBe('iso-date')
     expect(dateFormatOf('2026/8/2')).toBe('slash-date')
     expect(dateFormatOf('nope')).toBeUndefined()
+  })
+})
+
+describe('Round 2 delimiter/sample bounds', () => {
+  it('keeps a mid-field double quote as literal text', () => {
+    const table = parseDelimited('a,b\n1,12" pipe\n', ',', config)
+    expect(table.rows[0]?.b).toBe('12" pipe')
+  })
+  it('returns exactly the requested sample size when the stride approximation is short', () => {
+    const rows = Array.from({ length: 10 }, (_, i) => ({ id: i }))
+    const sample = sampleRows(rows, 6)
+    expect(sample).toHaveLength(6)
+    expect(new Set(sample.map((row) => row.id)).size).toBe(6)
   })
 })

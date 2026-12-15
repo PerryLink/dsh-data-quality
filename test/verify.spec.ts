@@ -273,3 +273,10 @@ describe('expectations (metric reconciliation)', () => {
     expect(failing.expectations[0]?.passed).toBe(false)
   })
 })
+
+describe('Round 2 freshness calendar boundary', () => {
+  it('treats a date exactly N calendar days ago as fresh even when now is midday', () => {
+    const result = verifyTable(parseDelimited('d\n2026-08-14\n', ',', config), [{ rule: 'freshness', column: 'd', maxAgeDays: 1 }], { evidenceRowLimit: config.evidenceRowLimit, now: () => Date.UTC(2026, 7, 15, 12) })
+    expect(result.passed).toBe(true)
+  })
+})

@@ -451,6 +451,9 @@ export function verifyTable(
         } else {
           asOf = options.now()
         }
+        // Compare calendar days, not the time-of-day part of the injected clock.
+        const dayOf = (ms: number): number => Math.floor(ms / 86_400_000) * 86_400_000
+        const asOfDay = dayOf(asOf)
         const maxAgeMs = rule.maxAgeDays * 86_400_000
         result = evaluate(
           table,
@@ -460,7 +463,7 @@ export function verifyTable(
           (row) => {
             const epoch = parseDate(row[rule.column])
             if (epoch === undefined) return false
-            return asOf - epoch <= maxAgeMs
+            return asOfDay - dayOf(epoch) <= maxAgeMs
           },
           options.evidenceRowLimit,
           options.signal,

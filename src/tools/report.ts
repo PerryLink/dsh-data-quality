@@ -38,7 +38,7 @@ function renderRecordHtml(record: StoredReport): string {
   if (record.kind === 'profile') {
     return renderProfileHtml(record.report as unknown as ProfileReport)
   }
-  if (record.kind === 'clean' || record.kind === 'clean-diff') {
+  if (record.kind === 'clean') {
     return renderCleanHtml(record.report as unknown as CleanReportHtml, record.dataset)
   }
   throw new Error(`data_report html format does not support kind "${record.kind}" (profile/clean only)`)

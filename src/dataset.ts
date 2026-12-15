@@ -311,7 +311,10 @@ export function parseDelimited(text: string, delimiter: string, config: Resolved
       index += 1
       continue
     }
-    if (char === '"') {
+    if (char === '"' && field.trim() === '') {
+      // A quote opens a quoted field only at the field start; a quote in the
+      // middle of an unquoted value (e.g. `12" pipe`) stays literal text.
+      field = ''
       inQuotes = true
       index += 1
       continue
@@ -496,11 +499,12 @@ export function sampleRows(rows: Row[], count: number): Row[] {
   }
   if (count >= rows.length) return rows
   const stride = Math.ceil(rows.length / count)
-  const out: Row[] = []
-  for (let i = 0; i < rows.length; i += stride) {
-    out.push(rows[i] as Row)
-  }
-  return out
+  const picked = new Set<number>()
+  for (let i = 0; i < rows.length; i += stride) picked.add(i)
+  // ceil-stride can return fewer than requested (e.g. 10 rows, count 6 -> 5);
+  // top up deterministically from the end so the sample size is honoured.
+  for (let i = rows.length - 1; picked.size < count && i >= 0; i -= 1) picked.add(i)
+  return [...picked].sort((a, b) => a - b).map((i) => rows[i] as Row)
 }
 
 /**
@@ -560,11 +564,23 @@ function parseDateCellInternal(cell: Cell | undefined): DateParse | undefined {
     const minute = Number(match[5] ?? 0)
     const second = Number(match[6] ?? 0)
     if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59 || second > 59) return undefined
-    const epoch = Date.UTC(year, month - 1, day, hour, minute, second)
-    const check = new Date(epoch)
+    const localEpoch = Date.UTC(year, month - 1, day, hour, minute, second)
+    const check = new Date(localEpoch)
     if (check.getUTCMonth() !== month - 1 || check.getUTCDate() !== day) return undefined
     const format = DATE_FORMATS[index]
     if (format === undefined) return undefined
+    let epoch = localEpoch
+    if (format === 'datetime') {
+      const offsetMatch = /(Z|[+-]\d{2}:?\d{2})$/u.exec(text)
+      if (offsetMatch !== null && offsetMatch[1] !== 'Z') {
+        const token = offsetMatch[1]!
+        const offsetHours = Number(token.slice(1, 3))
+        const offsetMinutes = Number(token.slice(4).replace(':', ''))
+        if (offsetHours > 23 || offsetMinutes > 59) return undefined
+        const offsetMs = (offsetHours * 60 + offsetMinutes) * 60_000
+        epoch = token.startsWith('+') ? localEpoch - offsetMs : localEpoch + offsetMs
+      }
+    }
     return { epoch, format }
   }
   return undefined

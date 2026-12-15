@@ -287,7 +287,7 @@ function applyMapValues(table: Table, rule: Extract<CleanRule, { rule: 'map-valu
     const cell = row[rule.column]
     if (isMissing(cell)) return row
     const key = typeof cell === 'string' ? cell : typeof cell === 'object' && cell !== null ? JSON.stringify(cell) : String(cell)
-    const replacement = rule.map[key]
+    const replacement = Object.hasOwn(rule.map, key) ? rule.map[key] : undefined
     if (replacement !== undefined) {
       mapped += 1
       return { ...row, [rule.column]: replacement }

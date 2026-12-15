@@ -266,6 +266,27 @@ describe('apply', () => {
     expect(invalid.error.message).toMatch(/invalid reportKey/)
   })
 
+  it('refuses to render a clean-diff report as HTML instead of crashing', async () => {
+    const base = await mountBase('dq-report-clean-diff')
+    bases.push(base)
+    await mountPlugin(base)
+    await seedDirty(base)
+    const clean = await runTool(base, 'data_clean', {
+      path: 'dirty.csv',
+      rules: [{ rule: 'trim' }],
+      outputPath: 'cleaned.csv',
+    })
+    expect(clean.isError).toBe(false)
+    const listing = await runTool(base, 'data_report', { kind: 'clean-diff' })
+    expect(listing.isError).toBe(false)
+    if (listing.isError) return
+    const records = (listing.value as { records: Array<{ key: string }> }).records
+    expect(records.length).toBeGreaterThan(0)
+    const html = await runTool(base, 'data_report', { key: records[0]?.key, format: 'html' })
+    expect(html.isError).toBe(true)
+    if (html.isError) expect(html.error.message).toMatch(/does not support kind/)
+  })
+
   it('data_clean dryRun returns the plan and expected contract/diff without writing', async () => {
     const base = await mountBase('dq-clean-dryrun')
     bases.push(base)

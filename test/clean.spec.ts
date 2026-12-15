@@ -142,6 +142,13 @@ describe('map-values', () => {
   it('fails loud on an unknown column', () => {
     expect(() => run('a\n1\n', [{ rule: 'map-values', column: 'nope', map: {} }])).toThrowError(/unknown column/)
   })
+
+  it('does not treat Object.prototype names as mapping entries', () => {
+    const result = run('c\nconstructor\ntoString\n', [
+      { rule: 'map-values', column: 'c', map: { cny: 'CNY' } },
+    ])
+    expect(result.rows.map((row) => row['c'])).toEqual(['constructor', 'toString'])
+  })
 })
 
 describe('engine behavior', () => {
