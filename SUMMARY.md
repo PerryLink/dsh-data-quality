@@ -67,8 +67,8 @@ All keys live in `src/config.ts`, `cordis.patch.yml`, and the five-language READ
 
 ## Release state
 
-- Current version: `0.3.37`; release notes are in `CHANGELOG.md`.
-- Publishing is driven by the `v0.3.37` tag through `.github/workflows/release.yml`, which runs the gates and publishes to npm with provenance.
+- Current version: `0.3.38`; release notes are in `CHANGELOG.md`.
+- Publishing is driven by the `v0.3.38` tag through `.github/workflows/release.yml`, which runs the gates and publishes to npm with provenance.
 - For the next release: commit the feature work, run `node scripts/release.mjs <version>` (it bumps `package.json`/`src/version.ts`, stamps the changelog, re-runs the gate, commits and tags), sync the five README version lines, then push the tag.
 
 ## Known limitations
