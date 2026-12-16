@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+
+- Cross-platform test portability: the non-dataset workspace-file assertion now compares against the canonical `realpath()` root, so the suite passes under macOS `/private/var` and Windows short temp paths. No runtime behavior change.
+
 ## [0.3.37] - 2026-12-16
 
 ### Added

@@ -6,7 +6,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { gzipSync } from 'node:zlib'
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { resolveConfig } from '../src/config.ts'
@@ -73,7 +73,7 @@ describe('workspace file paths, office rejection, gzip, and document loading', (
       expect(resolveWorkspaceFilePath(root, 'report.html')).toBe(path.join(root, 'report.html'))
       expect(() => resolveWorkspaceFilePath(root, ' ')).toThrowError(/must not be empty/)
       expect(() => resolveWorkspaceFilePath(root, '../out.html')).toThrowError(/outside the workspace/)
-      await expect(resolveWorkspaceFilePathReal(root, 'schema.json')).resolves.toBe(path.join(root, 'schema.json'))
+      await expect(resolveWorkspaceFilePathReal(root, 'schema.json')).resolves.toBe(path.join(await realpath(root), 'schema.json'))
     } finally {
       await rm(dir, { recursive: true, force: true })
     }
