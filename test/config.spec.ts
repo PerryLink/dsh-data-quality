@@ -7,6 +7,7 @@
 import { describe, expect, it } from 'vitest'
 import { Config, resolveConfig } from '../src/config.ts'
 import { reportKeyOf } from '../src/store.ts'
+import { DEFAULT_ALLOWED_EXTENSIONS } from '../src/formats.ts'
 
 describe('resolveConfig', () => {
   it('fills the documented defaults', () => {
@@ -17,10 +18,12 @@ describe('resolveConfig', () => {
       maxFileSizeMB: 64,
       defaultTolerance: 1e-9,
       evidenceRowLimit: 20,
-      allowedExtensions: ['.csv', '.tsv', '.json', '.jsonl'],
+      allowedExtensions: [...DEFAULT_ALLOWED_EXTENSIONS],
       workspaceRoot: '',
       storeReports: true,
       scorecardWeights: { completeness: 1, uniqueness: 1, validity: 1, consistency: 1, timeliness: 1, accuracy: 1 },
+      maxReportsPerKind: 0,
+      timelinessMaxAgeDays: 0,
     })
   })
 
@@ -60,6 +63,7 @@ describe('resolveConfig', () => {
     expect(() => resolveConfig({ allowedExtensions: ['.csv '] })).toThrowError(/dot-prefixed lowercase/)
     expect(() => resolveConfig({ allowedExtensions: ['..csv'] })).toThrowError(/dot-prefixed lowercase/)
     expect(() => resolveConfig({ allowedExtensions: ['.csv', 'xlsx'] })).toThrowError(/dot-prefixed lowercase/)
+    expect(() => resolveConfig({ allowedExtensions: ['.txt'] })).toThrowError(/not a supported dataset extension/)
   })
 
   it('resolves scorecard weights with equal defaults and rejects non-negative violations', () => {
@@ -75,9 +79,11 @@ describe('Config schema', () => {
   it('validates types and fills defaults at the loader boundary', () => {
     const resolved = Config({})
     expect(resolved.maxRows).toBe(200_000)
-    expect(resolved.allowedExtensions).toEqual(['.csv', '.tsv', '.json', '.jsonl'])
+    expect(resolved.allowedExtensions).toEqual([...DEFAULT_ALLOWED_EXTENSIONS])
     expect(resolved.storeReports).toBe(true)
     expect(resolved.scorecardWeights?.completeness).toBe(1)
+    expect(resolved.maxReportsPerKind).toBe(0)
+    expect(resolved.timelinessMaxAgeDays).toBe(0)
   })
 
   it('rejects wrong-typed values loudly', () => {
@@ -94,5 +100,15 @@ describe('reportKeyOf', () => {
     expect(key).toMatch(/^20260819010203004-profile-[0-9a-f]{8}$/)
     expect(reportKeyOf({ kind: 'profile', at: Date.UTC(2026, 7, 19, 1, 2, 3, 4), dataset: 'data/dirty.csv', report: {} })).toBe(key)
     expect(reportKeyOf({ kind: 'clean', at: Date.UTC(2026, 7, 19, 1, 2, 3, 4), dataset: 'data/dirty.csv', report: {} })).not.toBe(key)
+  })
+
+  it('folds workspace, source hash, and sequence into the fingerprint', () => {
+    const base = { kind: 'profile' as const, at: Date.UTC(2026, 7, 19, 1, 2, 3, 4), dataset: 'holdings.csv', report: {} }
+    const first = reportKeyOf(base)
+    expect(reportKeyOf({ ...base, workspace: '/ws/a' })).not.toBe(first)
+    expect(reportKeyOf({ ...base, sourceSha256: 'a'.repeat(64) })).not.toBe(first)
+    expect(reportKeyOf({ ...base, workspace: '/ws/a', sourceSha256: 'a'.repeat(64), sequence: 1 })).not.toBe(
+      reportKeyOf({ ...base, workspace: '/ws/a', sourceSha256: 'a'.repeat(64), sequence: 2 }),
+    )
   })
 })

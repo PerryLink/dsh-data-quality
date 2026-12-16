@@ -7,6 +7,75 @@
 
 const SCORECARD_DIMENSION_NAMES = ['completeness', 'uniqueness', 'validity', 'consistency', 'timeliness', 'accuracy'] as const
 
+/** Source-identity schema shared by reports and tool outputs. */
+export const SOURCE_INFO_SCHEMA = {
+  type: 'object',
+  properties: {
+    sha256: { type: 'string', required: true },
+    bytes: { type: 'number', required: true },
+    format: { type: 'string', enum: ['csv', 'tsv', 'json', 'jsonl', 'xlsx', 'xls', 'ods'], required: true },
+    extension: { type: 'string', required: true },
+    compressed: { type: 'boolean', required: true },
+    conversion: {
+      type: 'object',
+      properties: {
+        format: { type: 'string', enum: ['csv'], required: true },
+        sheet: { type: 'string' },
+        sha256: { type: 'string', required: true },
+        bytes: { type: 'number', required: true },
+        label: { type: 'string', required: true },
+      },
+      additionalProperties: false,
+    },
+  },
+  additionalProperties: false,
+} as const
+
+/** Schema-evaluation result schema used by verify reports and tool outputs. */
+export const SCHEMA_EVALUATION_SCHEMA = {
+  type: 'object',
+  properties: {
+    passed: { type: 'boolean', required: true },
+    score: { oneOf: [{ type: 'number' }, { type: 'null' }], required: true },
+    passedChecks: { type: 'number', required: true },
+    totalChecks: { type: 'number', required: true },
+    checks: {
+      type: 'array',
+      required: true,
+      items: {
+        type: 'object',
+        properties: {
+          check: {
+            type: 'string',
+            enum: ['column-present', 'extra-column', 'type', 'not-null', 'unique', 'range', 'pattern', 'enum'],
+            required: true,
+          },
+          column: { type: 'string' },
+          passed: { type: 'boolean', required: true },
+          checkedCount: { type: 'number', required: true },
+          failedCount: { type: 'number', required: true },
+          score: { type: 'number', required: true },
+          note: { type: 'string' },
+          evidence: {
+            type: 'array',
+            required: true,
+            items: {
+              type: 'object',
+              properties: {
+                rowIndex: { type: 'number', required: true },
+                values: { type: 'json', required: true },
+              },
+              additionalProperties: false,
+            },
+          },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
+  additionalProperties: false,
+} as const
+
 /** One column card's schema. */
 export const COLUMN_PROFILE_SCHEMA = {
   type: 'object',
@@ -28,8 +97,41 @@ export const COLUMN_PROFILE_SCHEMA = {
         p25: { type: 'number', required: true },
         p75: { type: 'number', required: true },
         outliers: { type: 'number', required: true },
+        sum: { type: 'number', required: true },
+        stddev: { type: 'number', required: true },
       },
       additionalProperties: false,
+    },
+    date: {
+      type: 'object',
+      properties: {
+        count: { type: 'number', required: true },
+        min: { type: 'string', required: true },
+        max: { type: 'string', required: true },
+        formats: { type: 'json', required: true },
+      },
+      additionalProperties: false,
+    },
+    string: {
+      type: 'object',
+      properties: {
+        count: { type: 'number', required: true },
+        minLength: { type: 'number', required: true },
+        maxLength: { type: 'number', required: true },
+        whitespaceCells: { type: 'number', required: true },
+      },
+      additionalProperties: false,
+    },
+    suspectedMissing: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          value: { type: 'string', required: true },
+          count: { type: 'number', required: true },
+        },
+        additionalProperties: false,
+      },
     },
     topValues: {
       type: 'array',
@@ -53,6 +155,7 @@ export const PROFILE_REPORT_SCHEMA = {
   properties: {
     schemaVersion: { type: 'number', required: true },
     dataset: { type: 'string', required: true },
+    workspace: { type: 'string' },
     rowCount: { type: 'number', required: true },
     sampled: { type: 'boolean', required: true },
     profiledRows: { type: 'number', required: true },
@@ -91,6 +194,8 @@ export const PROFILE_REPORT_SCHEMA = {
       },
       additionalProperties: false,
     },
+    source: SOURCE_INFO_SCHEMA,
+    schemaSha256: { type: 'string' },
     generatedAt: { type: 'number', required: true },
     reportKey: { type: 'string' },
     columns: { type: 'array', items: COLUMN_PROFILE_SCHEMA, required: true },

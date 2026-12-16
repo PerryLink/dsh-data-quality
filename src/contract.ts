@@ -10,6 +10,7 @@ import { isMissing, parseBoolean, parseDate, parseNumeric, throwIfAborted, type 
 import type { CleanResult, CleanRule } from './clean.ts'
 import { profileTable, type ProfileReport } from './profile.ts'
 import type { ScorecardDimensionName } from './scorecard.ts'
+import { REPORT_SCHEMA_VERSION } from './version.ts'
 
 /** The pre-delivery contract summary attached to a clean run. */
 export interface CleanContractSummary {
@@ -38,7 +39,11 @@ export interface CleanContractSummary {
 
 /** The clean before/after profile diff report (persisted under the `clean-diff` report kind). */
 export interface CleanProfileDiff {
+  /** The persisted-report schema version. */
+  readonly schemaVersion: number
   readonly dataset: string
+  /** Absolute workspace root the dataset was resolved inside, when known. */
+  readonly workspace?: string
   /** Full profile of the input dataset. */
   readonly before: ProfileReport
   /** Full profile of the cleaned output (including its scorecard). */
@@ -172,19 +177,37 @@ function traceColumnDecisions(
 export function computeCleanProfileDiff(
   input: Table,
   output: Table,
-  options: { dataset: string; generatedAt: number; scorecardWeights?: Readonly<Record<ScorecardDimensionName, number>> | undefined; signal?: AbortSignal | undefined },
+  options: {
+    dataset: string
+    generatedAt: number
+    workspace?: string | undefined
+    scorecardWeights?: Readonly<Record<ScorecardDimensionName, number>> | undefined
+    timelinessMaxAgeDays?: number | undefined
+    signal?: AbortSignal | undefined
+  },
 ): CleanProfileDiff {
   const before = profileTable(input, {
     dataset: options.dataset,
+    workspace: options.workspace,
     generatedAt: options.generatedAt,
     scorecardWeights: options.scorecardWeights,
+    timelinessMaxAgeDays: options.timelinessMaxAgeDays,
     signal: options.signal,
   })
   const after = profileTable(output, {
     dataset: options.dataset,
+    workspace: options.workspace,
     generatedAt: options.generatedAt,
     scorecardWeights: options.scorecardWeights,
+    timelinessMaxAgeDays: options.timelinessMaxAgeDays,
     signal: options.signal,
   })
-  return { dataset: options.dataset, before, after, generatedAt: options.generatedAt }
+  return {
+    schemaVersion: REPORT_SCHEMA_VERSION,
+    dataset: options.dataset,
+    ...(options.workspace === undefined ? {} : { workspace: options.workspace }),
+    before,
+    after,
+    generatedAt: options.generatedAt,
+  }
 }

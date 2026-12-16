@@ -10,9 +10,11 @@ import { describe, expect, it } from 'vitest'
 import { parseDelimited } from '../src/dataset.ts'
 import { profileTable, type ProfileReport } from '../src/profile.ts'
 import { resolveConfig } from '../src/config.ts'
-import { renderCleanHtml, renderProfileHtml } from '../src/report-html.ts'
+import { renderCleanHtml, renderCitationsHtml, renderProfileHtml, renderVerifyHtml } from '../src/report-html.ts'
 import { REPORT_SCHEMA_VERSION } from '../src/version.ts'
 import { DIRTY_CSV } from './harness.ts'
+import type { VerifyReport } from '../src/verify.ts'
+import type { CitationCheckPersisted } from '../src/service.ts'
 
 const config = resolveConfig()
 const GENERATED_AT = Date.UTC(2026, 7, 19, 8, 0, 0)
@@ -71,5 +73,97 @@ describe('renderCleanHtml', () => {
     expect(html).toContain('removed 2 rows')
     expect(html).not.toContain('<link')
     expect(html).not.toContain('https://')
+  })
+})
+
+describe('renderVerifyHtml / renderCitationsHtml', () => {
+  const source = { sha256: 'a'.repeat(64), bytes: 10, format: 'csv' as const, extension: '.csv', compressed: false }
+  const verify: VerifyReport = {
+    schemaVersion: REPORT_SCHEMA_VERSION,
+    dataset: 'dirty.csv',
+    workspace: '/workspace',
+    passed: false,
+    rowCount: 2,
+    generatedAt: GENERATED_AT,
+    source,
+    schemaSha256: 'b'.repeat(64),
+    rules: [
+      {
+        ruleIndex: 0,
+        rule: 'not-null',
+        passed: false,
+        failedCount: 1,
+        checkedCount: 2,
+        evidence: [{ rowIndex: 1, values: { a: null } }],
+      },
+    ],
+    expectations: [
+      { metric: 'rowCount', expected: 2, actual: 2, tolerance: 1e-9, comparator: '==', passed: true },
+      { metric: 'missingRate', column: 'a', expected: 0.5, actual: 0.5, tolerance: 1e-9, comparator: '<=', passed: true },
+    ],
+    schema: {
+      passed: false,
+      score: 0.5,
+      passedChecks: 1,
+      totalChecks: 2,
+      checks: [
+        { check: 'type', column: 'a', passed: false, checkedCount: 2, failedCount: 1, score: 0.5, evidence: [{ rowIndex: 1, values: { a: 'x' } }] },
+        { check: 'not-null', column: 'a', passed: true, checkedCount: 2, failedCount: 0, score: 1, evidence: [] },
+      ],
+    },
+  }
+
+  it('renders failed evidence, both comparator styles, and the schema table', () => {
+    const html = renderVerifyHtml(verify)
+    expect(html).toContain('Verification: dirty.csv — FAILED')
+    expect(html).toContain('Rule results')
+    expect(html).toContain('Metric expectations')
+    expect(html).toContain('Schema conformance — FAIL')
+    expect(html).toContain('row 1: a=null')
+    expect(html).toContain('&lt;=')
+    expect(html).toContain('dim-fail')
+    expect(html).not.toContain('<link')
+    expect(html).not.toContain('https://')
+  })
+
+  it('renders an empty-expectation verification without a metric section', () => {
+    const { schema: _schema, ...withoutSchema } = verify
+    void _schema
+    const html = renderVerifyHtml({ ...withoutSchema, expectations: [] })
+    expect(html).toContain('Verification: dirty.csv')
+    expect(html).not.toContain('Metric expectations')
+    expect(html).not.toContain('Schema conformance')
+  })
+
+  it('renders citation statuses and escapes report text', () => {
+    const report: CitationCheckPersisted = {
+      schemaVersion: REPORT_SCHEMA_VERSION,
+      dataset: 'd<irty>.csv',
+      checked: 2,
+      verified: 1,
+      mismatched: 1,
+      notFound: 0,
+      unverifiable: 0,
+      results: [
+        { id: 'c1', status: 'verified', actual: 1.2, note: 'equals' },
+        { id: 'c2', status: 'mismatch', actual: 'x<y', note: 'bad <tag>' },
+      ],
+      source,
+      generatedAt: GENERATED_AT,
+    }
+    const html = renderCitationsHtml(report)
+    expect(html).toContain('Citation check: d&lt;irty&gt;.csv')
+    expect(html).toContain('verified')
+    expect(html).toContain('mismatch')
+    expect(html).toContain('x&lt;y')
+    expect(html).not.toContain('<link')
+  })
+})
+
+describe('scorecard severity rendering', () => {
+  it('renders a failing dimension class for a weak score', () => {
+    const table = parseDelimited('a\n1\nx\n', ',', config)
+    const report = profileTable(table, { dataset: 'mixed.csv', generatedAt: GENERATED_AT })
+    expect(renderProfileHtml(report)).toContain('dim-fail')
   })
 })

@@ -120,4 +120,24 @@ describe('checkCitations', () => {
     ], DEFAULT_TOLERANCE)
     expect(result.results.map((entry) => entry.id)).toEqual(['z', 'a'])
   })
+
+  it('renders null, boolean, numeric, and object actuals for unverifiable citations', () => {
+    const root: DocumentRoot = {
+      kind: 'json',
+      value: {
+        nil: null,
+        flag: true,
+        num: 2,
+        obj: { x: 1 },
+      },
+    }
+    const result = checkCitations(root, [
+      { id: 'null', path: 'nil', value: 'x' },
+      { id: 'bool', path: 'flag', value: 'x' },
+      { id: 'num', path: 'num', value: 'x' },
+      { id: 'obj', path: 'obj', value: 'x' },
+    ], DEFAULT_TOLERANCE)
+    expect(result.results.map((entry) => entry.status)).toEqual(['unverifiable', 'unverifiable', 'unverifiable', 'unverifiable'])
+    expect(result.results.map((entry) => entry.actual)).toEqual(['null', 'true', '2', '{"x":1}'])
+  })
 })

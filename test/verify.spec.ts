@@ -7,7 +7,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { renderVerifyText, verifyExpectations, verifyTable, VerifyExpectationError, VerifyRuleError, type VerifyExpectation, type VerifyRule } from '../src/verify.ts'
-import { parseDelimited } from '../src/dataset.ts'
+import { parseDelimited, type Table } from '../src/dataset.ts'
 import { resolveConfig } from '../src/config.ts'
 
 const config = resolveConfig()
@@ -271,6 +271,58 @@ describe('expectations (metric reconciliation)', () => {
     expect(failing.passed).toBe(false)
     expect(failing.rules[0]?.passed).toBe(true)
     expect(failing.expectations[0]?.passed).toBe(false)
+  })
+})
+
+describe('quality-gate comparators and validation', () => {
+  it('evaluates every numeric, date, and string cross-column operator', () => {
+    const numeric = parseDelimited('a\n1\n', ',', config)
+    for (const [op, value] of [['<', 2], ['<=', 1], ['>', 0], ['>=', 1], ['==', 1], ['!=', 2]] as const) {
+      expect(verifyTable(numeric, [{ rule: 'cross-column', left: 'a', op, value }], { evidenceRowLimit: 1, now: () => NOW }).passed, `numeric ${op}`).toBe(true)
+    }
+    const dates = parseDelimited('d\n2026-01-01\n', ',', config)
+    for (const [op, value] of [['<', '2026-01-02'], ['<=', '2026-01-01'], ['>', '2025-12-31'], ['>=', '2026-01-01'], ['==', '2026-01-01'], ['!=', '2026-01-02']] as const) {
+      expect(verifyTable(dates, [{ rule: 'cross-column', left: 'd', op, value }], { evidenceRowLimit: 1, now: () => NOW }).passed, `date ${op}`).toBe(true)
+    }
+    const text = parseDelimited('s\nfoo\n', ',', config)
+    for (const [op, value, expected] of [['==', 'foo', true], ['!=', 'bar', true], ['<', 'zzz', false]] as const) {
+      expect(verifyTable(text, [{ rule: 'cross-column', left: 's', op, value }], { evidenceRowLimit: 1, now: () => NOW }).passed, `text ${op}`).toBe(expected)
+    }
+  })
+
+  it('renders regex text for JSON object/number/boolean cells', () => {
+    const table: Table = { columns: ['x'], rows: [{ x: { k: 1 } }, { x: 2 }, { x: true }, { x: 'ok' }] }
+    const result = verifyTable(table, [{ rule: 'regex', column: 'x', pattern: '.' }], { evidenceRowLimit: 4, now: () => NOW })
+    expect(result.passed).toBe(true)
+  })
+
+  it('rejects unsupported cross-column ops, empty unique columns, and unsafe regexes', () => {
+    expect(() => run('a\n1\n', [{ rule: 'cross-column', left: 'a', op: 'gt', value: 1 } as unknown as VerifyRule])).toThrowError(/unsupported op/)
+    expect(() => run('a\n1\n', [{ rule: 'unique', columns: [] }])).toThrowError(/requires at least one column/)
+    expect(() => run('a\nfoo\n', [{ rule: 'regex', column: 'a', pattern: '(a+)+$' }])).toThrowError(/nested quantifier/)
+  })
+
+  it('evaluates the new gate metrics and rejects comparator/tolerance misuse', () => {
+    const results = runExpectations('a,b\n1,x\n1,x\n2,y\n', [
+      { metric: 'columnCount', expected: 3, comparator: '<' },
+      { metric: 'missingRate', column: 'a', expected: 0.5, comparator: '<' },
+      { metric: 'duplicateRate', expected: 0.2, comparator: '>' },
+      { metric: 'distinctCount', column: 'a', expected: 1, comparator: '>' },
+    ])
+    expect(results.map((entry) => entry.passed)).toEqual([true, true, true, true])
+    expect(() => runExpectations('a\n1\n', [{ metric: 'rowCount', expected: 1, comparator: '!=' as never }])).toThrowError(/unsupported comparator/)
+    expect(() => runExpectations('a\n1\n', [{ metric: 'rowCount', expected: 1, comparator: '<=', tolerance: 0.1 }])).toThrowError(/tolerance applies only/)
+    expect(() => runExpectations('a\n1\n', [{ metric: 'schemaConformance', expected: 1 }])).toThrowError(/requires a schema/)
+    expect(() => runExpectations('a\n1\n', [{ metric: 'rowCount', expected: 1, tolerance: -1 }])).toThrowError(/tolerance/)
+    expect(() => runExpectations('a\n1\n', [{ metric: 'rowCount', expected: 1, tolerance: Number.NaN }])).toThrowError(/tolerance/)
+  })
+
+  it('shows the overflow note when failing rows exceed the evidence cap', () => {
+    const result = verifyTable(parseDelimited('a,b\nx,\ny,\nz,\n', ',', config), [{ rule: 'not-null', column: 'b' }], {
+      evidenceRowLimit: 0,
+      now: () => NOW,
+    })
+    expect(renderVerifyText({ dataset: 't.csv', ...result })).toContain('more failing row(s)')
   })
 })
 

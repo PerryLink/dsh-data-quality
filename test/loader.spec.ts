@@ -105,14 +105,16 @@ describe('real Loader composition (C3)', () => {
       profileColumns: number
       cleanOutputRows: number
       verifyPassed: boolean
+      reportToolKey: string
       citationStatus: string
     }
 
-    expect(summary.tools).toEqual(expect.arrayContaining(['data_profile', 'data_clean', 'data_verify']))
+    expect(summary.tools).toEqual(expect.arrayContaining(['data_profile', 'data_clean', 'data_verify', 'data_report']))
     expect(summary.profileRows).toBe(10)
     expect(summary.profileColumns).toBe(6)
     expect(summary.cleanOutputRows).toBe(8)
     expect(summary.verifyPassed).toBe(false)
+    expect(summary.reportToolKey).toMatch(/^\d{17}-profile-[0-9a-f]{8}$/u)
     expect(summary.citationStatus).toBe('verified')
   }, 120_000)
 })

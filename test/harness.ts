@@ -25,6 +25,10 @@ import { ArraySessionData } from '@deepseek-ai/dsh-session-data'
 import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
 import SessionStore from '@deepseek-ai/dsh-session-store'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
+import LocalFileSystem from '@deepseek-ai/dsh-fs-local'
+import WorkingDirectory from '@deepseek-ai/dsh-working-directory'
+import CommandRuntime from '@deepseek-ai/dsh-commands'
+import SkillRegistry from '@deepseek-ai/dsh-skill'
 import Storage from '@deepseek-ai/dsh-storage'
 import { apply as jsonApply, Config as jsonConfig } from '@deepseek-ai/dsh-storage-json'
 import { apply as domainApply, Config as domainConfig } from '@deepseek-ai/dsh-storage-domain'
@@ -89,6 +93,7 @@ export function createLive(ctx: Context, id: SessionId, options: CreateLiveOptio
  */
 export async function mountBase(sessionId: string): Promise<BaseHarness> {
   const ctx = new Context()
+  const workspace = await mkdtemp(path.join(tmpdir(), 'dq-work-'))
   await ctx.plugin(SessionStore)
   // 0.3.0: data and the projection registry bind the `sessionData` service, so
   // the provider must load before the registry that injects it.
@@ -99,12 +104,15 @@ export async function mountBase(sessionId: string): Promise<BaseHarness> {
   await ctx.plugin({ apply: domainApply, Config: domainConfig, inject: ['storage'] }, { backend: 'json' })
   // SystemPrompt injects sessionProjections, so mount the projection seam first.
   await ctx.plugin(SessionProjectionRegistry)
+  await ctx.plugin(LocalFileSystem, { cwd: workspace })
+  await ctx.plugin(WorkingDirectory)
+  await ctx.plugin(CommandRuntime)
+  await ctx.plugin(SkillRegistry)
   // ToolRuntime injects systemPrompt; mount it first (real service, like dsh-fast's harness).
   await ctx.plugin(SystemPrompt, { personaPrefix: '' })
   await ctx.plugin(ToolRuntime)
   // 0.2.3: dispatch needs a root tool registry; native is the direct-call root.
   await ctx.plugin(NativeToolRegistry)
-  const workspace = await mkdtemp(path.join(tmpdir(), 'dq-work-'))
   const session = createLive(ctx, SessionId(sessionId), { meta: { cwd: workspace } })
   const agent = {
     session,
@@ -134,12 +142,12 @@ let callCounter = 0
  * @param args - the tool arguments.
  * @returns the execution result (check `isError`).
  */
-export async function runTool(base: BaseHarness, name: string, args: Record<string, unknown>): Promise<ToolExecutionResult> {
+export async function runTool(base: BaseHarness, name: string, args: Record<string, unknown>, agent: Agent = base.agent): Promise<ToolExecutionResult> {
   callCounter += 1
   // 0.2.2: execute() takes a whole batch and settles one result per call.
   const batch = await base.ctx.tools.execute({
     calls: [{ type: 'tool-call', id: CallId(`test-${name}-${callCounter}`), name, arguments: JSON.stringify(args) }],
-    agent: base.agent,
+    agent,
     signal: new AbortController().signal,
   })
   const outcome = batch.results[0]

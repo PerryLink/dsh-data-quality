@@ -1,5 +1,6 @@
 # dsh-data-quality bundle patch: deterministic data profiling, cleaning, and
-# verification (ctx.dataQuality + data_profile / data_clean / data_verify).
+# verification and reporting (ctx.dataQuality + data_profile / data_clean /
+# data_verify / data_report).
 #
 # Every key below is a Config field (Schemastery schema); invalid values fail
 # the profile load loudly. See README.md "Configuration" for the full table.
@@ -25,7 +26,7 @@
         # carried in one tool result.
         evidenceRowLimit: 20
         # Extensions the tools and the service accept as datasets.
-        allowedExtensions: ['.csv', '.tsv', '.json', '.jsonl']
+        allowedExtensions: ['.csv', '.tsv', '.json', '.jsonl', '.csv.gz', '.tsv.gz', '.json.gz', '.jsonl.gz', '.xlsx', '.xls', '.ods']
         # Absolute root for SERVICE-level calls (ctx.dataQuality.*) that carry
         # no session workspace. Tool calls always use the session's workspace
         # cwd instead. Empty = the harness process launch directory.
@@ -44,3 +45,8 @@
           consistency: 1
           timeliness: 1
           accuracy: 1
+        # Keep at most this many persisted reports per kind (0 = unlimited).
+        maxReportsPerKind: 0
+        # Date cells older than this many days count as untimely in the
+        # scorecard (0 = only future-dated cells are untimely).
+        timelinessMaxAgeDays: 0

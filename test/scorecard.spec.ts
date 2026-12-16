@@ -8,6 +8,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { computeScorecard, type DataQualityScorecard, type ScorecardDimensionName } from '../src/scorecard.ts'
+import { parseTableSchema } from '../src/schema.ts'
 import { parseDelimited } from '../src/dataset.ts'
 import { resolveConfig } from '../src/config.ts'
 
@@ -117,5 +118,25 @@ describe('computeScorecard', () => {
     expect(scoreOf(scorecard, 'uniqueness')).toBe(1)
     expect(scoreOf(scorecard, 'validity')).toBe(1)
     expect(scoreOf(scorecard, 'consistency')).toBe(1)
+  })
+
+  it('applies a configured max age to date freshness', () => {
+    const table = parseDelimited('d\n2026-08-01\n2026-08-10\n', ',', config)
+    const defaultScore = scoreOf(computeScorecard(table, { now: Date.UTC(2026, 7, 15), duplicateRows: 0 }), 'timeliness')
+    expect(defaultScore).toBe(1)
+    const stale = computeScorecard(table, { now: Date.UTC(2026, 7, 15), duplicateRows: 0, timelinessMaxAgeDays: 5 })
+    expect(scoreOf(stale, 'timeliness')).toBeCloseTo(0.5, 5)
+    expect(stale.dimensions.find((dimension) => dimension.name === 'timeliness')?.note).toContain('older than 5 day(s)')
+  })
+
+  it('uses a custom schema for the accuracy dimension', () => {
+    const table = parseDelimited('a,x\n1,y\nbad,z\n', ',', config)
+    const scorecard = computeScorecard(table, {
+      now: NOW,
+      duplicateRows: 0,
+      schema: parseTableSchema({ columns: { a: { type: 'number' }, x: { type: 'string' } } }),
+    })
+    expect(scoreOf(scorecard, 'accuracy')).toBeCloseTo(0.875, 5)
+    expect(scorecard.dimensions.find((dimension) => dimension.name === 'accuracy')?.note).toContain('schema checks passed')
   })
 })

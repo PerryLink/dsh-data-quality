@@ -72,7 +72,7 @@ try {
 
   // Authoritative registries carry the plugin's contributions.
   const names = ctx.tools.getAll().map((definition) => definition.name)
-  for (const tool of ['data_profile', 'data_clean', 'data_verify']) {
+  for (const tool of ['data_profile', 'data_clean', 'data_verify', 'data_report']) {
     if (!names.includes(tool)) {
       throw new Error(`Loader composition: ${tool} is missing from the tools registry (have: ${names.join(', ')})`)
     }
@@ -127,6 +127,7 @@ try {
       { rule: 'range', column: 'holding_value', min: 0 },
     ],
   })
+  const report = await run('data_report', { key: profile.reportKey, format: 'json' })
   const citations = await ctx.dataQuality.verifyCitations({
     dataset: 'dirty-fund-holdings.csv',
     citations: [{ id: 'c1', path: 'rows[0].fund_code', value: 'FUND001' }],
@@ -138,6 +139,7 @@ try {
     profileColumns: profile.columnCount,
     cleanOutputRows: cleaned.outputRows,
     verifyPassed: verify.passed,
+    reportToolKey: report.key,
     citationStatus: citations.results[0]?.status,
   }
   process.stdout.write(`DSH_LOADER_RESULT ${JSON.stringify(summary)}\n`)

@@ -13,9 +13,12 @@ import type { Session } from '@deepseek-ai/dsh-session'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import type { CleanRule, CleanRuleLog } from './clean.ts'
 import type { CleanContractSummary, CleanProfileDiff } from './contract.ts'
+import type { ProfileComparison } from './compare.ts'
 import type { ProfileReport } from './profile.ts'
 import type { VerifyExpectation, VerifyReport, VerifyRule } from './verify.ts'
-import type { ReportRecord, StoredReport } from './store.ts'
+import type { DatasetSourceInfo } from './dataset.ts'
+import type { TableSchema } from './schema.ts'
+import type { ReportKind, ReportListOptions, StoredReport } from './store.ts'
 
 export interface CitationCheckRequest {
   /** Workspace-relative path of the source dataset snapshot (CSV/JSON). */
@@ -43,6 +46,12 @@ export interface CitationCheckResult {
   }>
 }
 
+/** Optional dataset-selection context for citation checks. */
+export interface CitationCheckOptions {
+  /** Exact worksheet name when the dataset is an Office workbook. */
+  readonly sheet?: string | undefined
+}
+
 /** Profile request through the service layer (tools pass the session workspace). */
 export interface ProfileRequest {
   /** Workspace-relative dataset path. */
@@ -51,6 +60,12 @@ export interface ProfileRequest {
   readonly sample?: number | undefined
   /** Optional industry preset id; its expected columns feed the scorecard's declared schema. */
   readonly industryPreset?: string | undefined
+  /** Optional custom table schema (mutually exclusive with industryPreset/schemaPath). */
+  readonly schema?: TableSchema | undefined
+  /** Optional workspace-relative path to a JSON schema file. */
+  readonly schemaPath?: string | undefined
+  /** Worksheet name when the dataset is an Office workbook. */
+  readonly sheet?: string | undefined
   /** Absolute workspace root the dataset resolves inside. */
   readonly workspace: string
   /** Calling session (receives the `data-quality/profile` event), when any. */
@@ -67,12 +82,18 @@ export interface CleanRequest {
   readonly rules: readonly CleanRule[]
   /** Workspace-relative output path; omitted = no disk write, preview only. */
   readonly outputPath?: string | undefined
+  /** Output overwrite policy for an existing `outputPath`; defaults to overwrite. */
+  readonly ifExists?: 'overwrite' | 'fail' | undefined
+  /** Worksheet name when the dataset is an Office workbook. */
+  readonly sheet?: string | undefined
   /** Dry run: no file written, no report persisted; returns the plan + expected contract/diff preview. */
   readonly dryRun?: boolean | undefined
   /** Absolute workspace root the dataset resolves inside. */
   readonly workspace: string
   /** Calling session (receives the `data-quality/clean` event), when any. */
   readonly session?: Session | undefined
+  /** Opaque tool-execution actor for fs observation attribution. */
+  readonly actor?: object | undefined
   /** Cancellation from the tool call. */
   readonly signal?: AbortSignal | undefined
 }
@@ -81,9 +102,15 @@ export interface CleanRequest {
 export interface VerifyRequest {
   /** Workspace-relative dataset path. */
   readonly dataset: string
-  /** Non-empty declarative verification rule list. */
+  /** Declarative verification rules; may be empty when a schema is supplied. */
   readonly rules: readonly VerifyRule[]
-  /** Optional metric expectations to reconcile (rowCount/columnSum/columnMean/uniqueCount/nullCount). */
+  /** Optional custom table schema. */
+  readonly schema?: TableSchema | undefined
+  /** Optional workspace-relative path to a JSON schema file. */
+  readonly schemaPath?: string | undefined
+  /** Worksheet name when the dataset is an Office workbook. */
+  readonly sheet?: string | undefined
+  /** Optional metric expectations to reconcile. */
   readonly expectations?: readonly VerifyExpectation[] | undefined
   /** Absolute workspace root the dataset resolves inside. */
   readonly workspace: string
@@ -95,7 +122,11 @@ export interface VerifyRequest {
 
 /** The value a clean run returns (tool canonical value minus presentation). */
 export interface CleanRunReport {
+  /** The persisted-report schema version. */
+  readonly schemaVersion: number
   readonly dataset: string
+  /** Absolute workspace root the dataset was resolved inside, when known. */
+  readonly workspace?: string
   readonly inputRows: number
   readonly outputRows: number
   /** Whether this was a dry run (no file written, no report persisted). */
@@ -109,6 +140,12 @@ export interface CleanRunReport {
   readonly diffPreview?: CleanProfileDiff
   /** Workspace-relative output path when the run wrote a file. */
   readonly outputPath?: string
+  /** Whether an existing output file was replaced. */
+  readonly replaced?: boolean
+  /** Source identity of the input dataset. */
+  readonly source?: DatasetSourceInfo
+  /** Content identity of the written output, when a file was written. */
+  readonly outputSource?: DatasetSourceInfo
   /** Storage-domain key of the persisted report, when persistence is on. */
   readonly reportKey?: string
   readonly generatedAt: number
@@ -116,14 +153,73 @@ export interface CleanRunReport {
 
 /** The value a verifyCitation call persists (report envelope kind `citations`). */
 export interface CitationCheckPersisted {
+  /** The persisted-report schema version. */
+  readonly schemaVersion: number
   readonly dataset: string
+  /** Absolute workspace root used to resolve the dataset, when known. */
+  readonly workspace?: string
   readonly checked: number
   readonly verified: number
   readonly mismatched: number
   readonly notFound: number
   readonly unverifiable: number
   readonly results: CitationCheckResult['results']
+  /** Source identity of the dataset read for this check. */
+  readonly source?: DatasetSourceInfo
   readonly generatedAt: number
+}
+
+/** One report record projected into the model-facing canonical value. */
+export interface ReportView {
+  readonly key: string
+  readonly kind: ReportKind
+  readonly at: number
+  readonly dataset: string
+  readonly workspace?: string
+  readonly report?: JsonValue
+}
+
+/** The canonical value returned by `data_report`. */
+export interface DataReportValue {
+  readonly key?: string
+  readonly kind?: ReportKind
+  readonly reportKind?: ReportKind
+  readonly format?: 'json' | 'html'
+  readonly records: ReportView[]
+  /** Self-contained offline HTML (present only when `format: html` and no outputPath). */
+  readonly html?: string
+  /** Workspace-relative HTML file path when `outputPath` was requested. */
+  readonly htmlPath?: string
+  /** Byte length of the written HTML file. */
+  readonly htmlBytes?: number
+}
+
+/** Request to write one persisted report as an offline HTML file. */
+export interface ExportReportHtmlRequest {
+  /** Absolute workspace root for confinement. */
+  readonly workspace: string
+  /** Workspace-relative output path (normally `.html`). */
+  readonly outputPath: string
+  /** Calling session, for sandbox policy and output ownership. */
+  readonly session?: Session | undefined
+  /** Opaque tool-execution actor for fs observation attribution. */
+  readonly actor?: object | undefined
+  /** Caller cancellation. */
+  readonly signal?: AbortSignal | undefined
+}
+
+/** One exported HTML report. */
+export interface ExportReportHtmlResult {
+  readonly reportKey: string
+  readonly path: string
+  readonly bytes: number
+  readonly replaced: boolean
+}
+
+/** Two profile reports with their storage keys. */
+export interface ReportComparison extends ProfileComparison {
+  readonly beforeReportKey: string
+  readonly afterReportKey: string
 }
 
 /**
@@ -148,6 +244,21 @@ export abstract class DataQualityService extends Service {
    * @returns one result per citation, ids echoed.
    */
   abstract verifyCitations(request: CitationCheckRequest): Promise<CitationCheckResult>
+
+  /**
+   * Workspace-aware citation check. The dataset resolves inside `workspace`
+   * instead of the service-level configured root; the original frozen
+   * `verifyCitations` method remains unchanged for existing consumers.
+   * @param workspace - absolute workspace root.
+   * @param request - dataset path plus citations.
+   * @param options - optional Office sheet selection.
+   * @returns one result per citation, ids echoed.
+   */
+  abstract verifyCitationsIn(
+    workspace: string,
+    request: CitationCheckRequest,
+    options?: CitationCheckOptions,
+  ): Promise<CitationCheckResult>
 
   /**
    * Profile a workspace dataset (row/column counts, inferred types,
@@ -183,11 +294,36 @@ export abstract class DataQualityService extends Service {
   abstract getReport(key: string): Promise<StoredReport>
 
   /**
-   * List every persisted report of one kind, ordered by key (chronological).
+   * List persisted reports of one kind, optionally filtered and paginated.
    * @param kind - the report kind.
-   * @returns the stored reports (empty when none match).
+   * @param options - workspace/dataset/time filters and ordering.
+   * @returns the matching reports (empty when none match).
    */
-  abstract listReports(kind: ReportRecord['kind']): Promise<StoredReport[]>
+  abstract listReports(kind: ReportKind, options?: ReportListOptions): Promise<StoredReport[]>
+
+  /**
+   * Render one persisted report as a self-contained offline HTML document.
+   * @param key - the report key.
+   * @returns the report key, kind, and HTML text.
+   */
+  abstract renderReportHtml(key: string): Promise<{ readonly reportKey: string; readonly kind: ReportKind; readonly html: string }>
+
+  /**
+   * Render and write one report as an offline HTML file inside a workspace.
+   * @param key - the report key.
+   * @param request - workspace, output path, session/actor, and cancellation.
+   * @returns the written path, byte count, and whether an existing file was replaced.
+   */
+  abstract exportReportHtml(key: string, request: ExportReportHtmlRequest): Promise<ExportReportHtmlResult>
+
+  /**
+   * Compare two persisted profile reports (row/column drift, schema drift,
+   * duplicate-rate drift, scorecard deltas).
+   * @param beforeKey - earlier report key.
+   * @param afterKey - later report key.
+   * @returns the comparison.
+   */
+  abstract compareReports(beforeKey: string, afterKey: string): Promise<ReportComparison>
 }
 
 declare module '@deepseek-ai/cordis' {
@@ -202,4 +338,4 @@ export type { CleanResult, CleanRule, CleanRuleLog } from './clean.ts'
 export type { CleanContractSummary, CleanProfileDiff } from './contract.ts'
 export type { ProfileReport } from './profile.ts'
 export type { VerifyReport, VerifyRule, VerifyExpectation, VerifyExpectationResult, VerifyMetric } from './verify.ts'
-export type { ReportRecord, StoredReport } from './store.ts'
+export type { ReportKind, ReportListOptions, ReportRecord, REPORT_KINDS, StoredReport } from './store.ts'

@@ -10,23 +10,47 @@ import z from 'zod'
 import { defineDomain, domainTable } from '@deepseek-ai/dsh-storage-domain'
 import { pathFingerprint } from './dataset.ts'
 
+/** The persisted report kinds in display/canonical order. */
+export const REPORT_KINDS = ['profile', 'clean', 'clean-diff', 'verify', 'citations'] as const
+
+/** One persisted report kind. */
+export type ReportKind = (typeof REPORT_KINDS)[number]
+
 /** Zod schema of one persisted report record (durable-boundary validation). */
 export const reportRecordSchema = z.object({
-  kind: z.enum(['profile', 'clean', 'verify', 'citations', 'clean-diff']),
+  kind: z.enum(REPORT_KINDS),
   at: z.number().int().nonnegative(),
   dataset: z.string(),
   report: z.record(z.string(), z.unknown()),
+  workspace: z.string().optional(),
+  sourceSha256: z.string().optional(),
+  sourceBytes: z.number().int().nonnegative().optional(),
+  schemaSha256: z.string().optional(),
+  schemaVersion: z.number().int().nonnegative().optional(),
+  sequence: z.number().int().nonnegative().optional(),
 })
 
 /** One persisted report record. */
 export interface ReportRecord {
-  readonly kind: 'profile' | 'clean' | 'verify' | 'citations' | 'clean-diff'
+  readonly kind: ReportKind
   /** Injected run timestamp (epoch ms). */
   readonly at: number
   /** Workspace-relative dataset path as the caller gave it. */
   readonly dataset: string
   /** The full run report (profile/clean/verify/citations shape by `kind`). */
   readonly report: Record<string, unknown>
+  /** Absolute workspace root this run was confined to, when known. */
+  readonly workspace?: string | undefined
+  /** SHA-256 of the source file bytes this run read, when known. */
+  readonly sourceSha256?: string | undefined
+  /** Byte length of that source file. */
+  readonly sourceBytes?: number | undefined
+  /** SHA-256 of the custom schema used by this run, when any. */
+  readonly schemaSha256?: string | undefined
+  /** Schema version stamped on the report payload. */
+  readonly schemaVersion?: number | undefined
+  /** Monotonic per-provider report sequence used to avoid same-ms key collisions. */
+  readonly sequence?: number | undefined
 }
 
 /** A persisted report plus its storage key (the query surface's return value). */
@@ -64,6 +88,28 @@ export interface ReportStore {
    * @returns the stored reports (empty when none match).
    */
   list(kind: ReportRecord['kind']): StoredReport[]
+  /**
+   * Delete one persisted report.
+   * @param key - the report key.
+   * @returns whether a record was removed.
+   */
+  delete(key: string): Promise<boolean>
+}
+
+/** Options for querying persisted reports. */
+export interface ReportListOptions {
+  /** Restrict to one absolute workspace root. */
+  readonly workspace?: string | undefined
+  /** Restrict to one workspace-relative dataset path. */
+  readonly dataset?: string | undefined
+  /** Inclusive lower bound on the run timestamp (epoch ms). */
+  readonly since?: number | undefined
+  /** Return order; defaults to chronological ascending. */
+  readonly order?: 'asc' | 'desc' | undefined
+  /** Maximum records to return after filtering/ordering. */
+  readonly limit?: number | undefined
+  /** Records to skip after filtering/ordering. */
+  readonly offset?: number | undefined
 }
 
 /** Well-formed report-key shape: `<17-digit timestamp>-<kind>-<8-hex fingerprint>`. */
@@ -96,5 +142,10 @@ export function reportKeyOf(record: ReportRecord): string {
   const stamp =
     `${date.getUTCFullYear()}${pad2(date.getUTCMonth() + 1)}${pad2(date.getUTCDate())}` +
     `${pad2(date.getUTCHours())}${pad2(date.getUTCMinutes())}${pad2(date.getUTCSeconds())}${String(date.getUTCMilliseconds()).padStart(3, '0')}`
-  return `${stamp}-${record.kind}-${pathFingerprint(record.dataset)}`
+  const identity = record.workspace === undefined &&
+    record.sourceSha256 === undefined &&
+    record.sequence === undefined
+    ? record.dataset
+    : [record.workspace ?? '', record.dataset, record.sourceSha256 ?? '', record.sequence ?? ''].join('\0')
+  return `${stamp}-${record.kind}-${pathFingerprint(identity)}`
 }

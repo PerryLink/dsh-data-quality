@@ -5,6 +5,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
+import { gzipSync } from 'node:zlib'
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -15,6 +16,7 @@ import {
   detectEncoding,
   isMissing,
   loadTable,
+  loadDocument,
   parseBoolean,
   parseDate,
   parseDateCell,
@@ -23,6 +25,10 @@ import {
   parseNumeric,
   resolveWorkspacePath,
   resolveWorkspacePathReal,
+  resolveWorkspaceFilePath,
+  resolveWorkspaceFilePathReal,
+  readDatasetFile,
+  readFileBytesCapped,
   sampleRows,
 } from '../src/dataset.ts'
 
@@ -55,6 +61,105 @@ describe('resolveWorkspacePath', () => {
 
   it('rejects an empty path', () => {
     expect(() => resolveWorkspacePath(root, '  ', config)).toThrowError(/must not be empty/)
+  })
+})
+
+describe('workspace file paths, office rejection, gzip, and document loading', () => {
+  it('resolves arbitrary files without the dataset extension whitelist and rejects escapes', async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), 'dq-files-'))
+    try {
+      const root = path.join(dir, 'root')
+      await mkdir(root)
+      expect(resolveWorkspaceFilePath(root, 'report.html')).toBe(path.join(root, 'report.html'))
+      expect(() => resolveWorkspaceFilePath(root, ' ')).toThrowError(/must not be empty/)
+      expect(() => resolveWorkspaceFilePath(root, '../out.html')).toThrowError(/outside the workspace/)
+      await expect(resolveWorkspaceFilePathReal(root, 'schema.json')).resolves.toBe(path.join(root, 'schema.json'))
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('rejects an arbitrary-file symlink that escapes the workspace', async (ctx) => {
+    const dir = await mkdtemp(path.join(tmpdir(), 'dq-files-symlink-'))
+    try {
+      const root = path.join(dir, 'root')
+      await mkdir(root)
+      const outside = path.join(dir, 'outside.html')
+      await writeFile(outside, '<html></html>')
+      try {
+        await symlink(outside, path.join(root, 'leak.html'))
+      } catch (error) {
+        const code = (error as NodeJS.ErrnoException).code
+        if (code === 'EPERM' || code === 'EACCES' || code === 'ENOSYS') ctx.skip('symlink creation is not permitted')
+        throw error
+      }
+      await expect(resolveWorkspaceFilePathReal(root, 'leak.html')).rejects.toThrowError(/through a symbolic link/)
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('rejects missing files, directories, unknown extensions, and Office files in the text loaders', async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), 'dq-formats-'))
+    try {
+      const file = path.join(dir, 'x.csv')
+      await writeFile(file, 'a\n1\n')
+      await expect(readFileBytesCapped(path.join(dir, 'missing.csv'), config)).rejects.toMatchObject({ code: 'not-found' })
+      await expect(readFileBytesCapped(dir, config)).rejects.toMatchObject({ code: 'not-found' })
+      await expect(readDatasetFile(path.join(dir, 'x.exe'), config)).rejects.toMatchObject({ code: 'unsupported-format' })
+      await expect(readDatasetFile(path.join(dir, 'x.xlsx'), config)).rejects.toMatchObject({ code: 'unsupported-format' })
+      await expect(loadTable(path.join(dir, 'x.xlsx'), config)).rejects.toMatchObject({ code: 'unsupported-format' })
+      await expect(loadTable(path.join(dir, 'x.unknown'), config)).rejects.toMatchObject({ code: 'unsupported-format' })
+      await expect(loadDocument(path.join(dir, 'x.unknown'), config)).rejects.toMatchObject({ code: 'unsupported-format' })
+      await expect(loadDocument(path.join(dir, 'x.xlsx'), config)).rejects.toMatchObject({ code: 'unsupported-format' })
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('loads table, JSON, and JSONL documents with source identity', async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), 'dq-docs-'))
+    try {
+      await writeFile(path.join(dir, 'x.csv'), 'a\n1\n')
+      await writeFile(path.join(dir, 'x.json'), '{"a":1}')
+      await writeFile(path.join(dir, 'x.jsonl'), '{"a":1}\n')
+      const table = await loadDocument(path.join(dir, 'x.csv'), config)
+      expect(table).toMatchObject({ kind: 'table', columns: ['a'] })
+      expect(table.source?.sha256).toMatch(/^[0-9a-f]{64}$/)
+      expect(await loadDocument(path.join(dir, 'x.json'), config)).toMatchObject({ kind: 'json', value: { a: 1 } })
+      expect(await loadDocument(path.join(dir, 'x.jsonl'), config)).toMatchObject({ kind: 'json', value: [{ a: 1 }] })
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('reads valid gzip and rejects invalid or oversized decompression', async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), 'dq-gzip-'))
+    try {
+      await writeFile(path.join(dir, 'x.csv.gz'), gzipSync(Buffer.from('a\n1\n', 'utf8')))
+      await writeFile(path.join(dir, 'x.jsonl.gz'), gzipSync(Buffer.from('{"a":1}\n', 'utf8')))
+      await writeFile(path.join(dir, 'bad.csv.gz'), Buffer.from([1, 2, 3]))
+      const table = await loadTable(path.join(dir, 'x.csv.gz'), config)
+      expect(table.rows).toEqual([{ a: '1' }])
+      expect(table.source).toMatchObject({ compressed: true, format: 'csv' })
+      expect(await loadDocument(path.join(dir, 'x.jsonl.gz'), config)).toMatchObject({ kind: 'json', value: [{ a: 1 }] })
+      await expect(loadTable(path.join(dir, 'bad.csv.gz'), config)).rejects.toMatchObject({ code: 'malformed' })
+      await writeFile(path.join(dir, 'big.csv.gz'), gzipSync(Buffer.from(`a\n${'1\n'.repeat(1000)}`, 'utf8')))
+      await expect(loadTable(path.join(dir, 'big.csv.gz'), resolveConfig({ maxFileSizeMB: 1e-9 }))).rejects.toMatchObject({ code: 'too-large' })
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('rejects a UTF-8 BOM followed by invalid bytes', async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), 'dq-bom-'))
+    try {
+      const file = path.join(dir, 'bad.csv')
+      await writeFile(file, Buffer.from([0xef, 0xbb, 0xbf, 0xff]))
+      await expect(loadTable(file, config)).rejects.toMatchObject({ code: 'encoding' })
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
   })
 })
 

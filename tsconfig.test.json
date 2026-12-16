@@ -4,7 +4,8 @@
     "rootDir": ".",
     "outDir": "lib/types-test",
     "noEmit": true,
-    "types": ["node"]
+    "types": ["node"],
+    "allowJs": true
   },
   "include": ["src", "test", "vitest.config.ts"]
 }

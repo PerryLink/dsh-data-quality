@@ -240,9 +240,11 @@ describe('apply', () => {
     if (byKey.isError) return
     const byKeyValue = byKey.value as { key: string; records: Array<{ key: string; kind: string; report: Record<string, unknown> }> }
     expect(byKeyValue.records).toHaveLength(1)
-    expect(byKeyValue.records[0]?.key).toBe(reportKey)
-    expect(byKeyValue.records[0]?.kind).toBe('profile')
-    expect((byKeyValue.records[0]?.report as { rowCount: number }).rowCount).toBe(10)
+    const byKeyRecord = byKeyValue.records[0]
+    expect(byKeyRecord?.key).toBe(reportKey)
+    expect(byKeyRecord?.kind).toBe('profile')
+    if (byKeyRecord === undefined) return
+    expect((byKeyRecord.report as { rowCount: number }).rowCount).toBe(10)
 
     const byKind = await runTool(base, 'data_report', { kind: 'profile' })
     expect(byKind.isError).toBe(false)

@@ -7,9 +7,21 @@
  */
 
 import { createHash } from 'node:crypto'
-import { isMissing, parseBoolean, parseDate, parseNumeric, sampleRows, throwIfAborted, type EncodingInfo, type Row, type Table } from './dataset.ts'
+import {
+  isMissing,
+  parseBoolean,
+  parseDateCell,
+  parseNumeric,
+  sampleRows,
+  throwIfAborted,
+  type DatasetSourceInfo,
+  type EncodingInfo,
+  type Row,
+  type Table,
+} from './dataset.ts'
 import { computeScorecard, type DataQualityScorecard, type ScorecardDimensionName } from './scorecard.ts'
 import { REPORT_SCHEMA_VERSION } from './version.ts'
+import { schemaSha256, type TableSchema } from './schema.ts'
 
 /** Inferred column type from parsed cell classes. */
 export type InferredType = 'number' | 'date' | 'boolean' | 'string' | 'empty' | 'mixed'
@@ -28,6 +40,31 @@ export interface NumericProfile {
   readonly p75: number
   /** Values outside `[p25 - 1.5*IQR, p75 + 1.5*IQR]`. */
   readonly outliers: number
+  /** Sum of the numeric values. */
+  readonly sum: number
+  /** Population standard deviation of the numeric values. */
+  readonly stddev: number
+}
+
+/** Date-range summary for a date column. */
+export interface DateProfile {
+  readonly count: number
+  /** Earliest date (ISO-8601, UTC). */
+  readonly min: string
+  /** Latest date (ISO-8601, UTC). */
+  readonly max: string
+  /** Counts by the parser's source-format label. */
+  readonly formats: Readonly<Record<string, number>>
+}
+
+/** String-shape summary for a string column. */
+export interface StringProfile {
+  /** Present string cells. */
+  readonly count: number
+  readonly minLength: number
+  readonly maxLength: number
+  /** Cells whose original value had leading or trailing whitespace. */
+  readonly whitespaceCells: number
 }
 
 /** One column's profile card. */
@@ -42,6 +79,12 @@ export interface ColumnProfile {
   readonly unique: number
   /** Numeric distribution; present only for `number` columns with values. */
   readonly numeric?: NumericProfile
+  /** Date range/format counts; present only for `date` columns. */
+  readonly date?: DateProfile
+  /** String length/whitespace summary; present only for `string` columns. */
+  readonly string?: StringProfile
+  /** Common placeholder strings that may encode missing values (not treated as missing automatically). */
+  readonly suspectedMissing?: Array<{ readonly value: string; readonly count: number }>
   /** Up to 5 most frequent values for low-cardinality (<= 10 distinct) string/boolean columns. */
   topValues?: Array<{ readonly value: string; readonly count: number }>
   /** Suspicion notes, e.g. mixed-type composition. */
@@ -63,6 +106,8 @@ export interface ProfileReport {
   /** The persisted-report schema version (see {@link REPORT_SCHEMA_VERSION}). */
   readonly schemaVersion: number
   readonly dataset: string
+  /** Absolute workspace root the dataset was resolved inside, when known. */
+  readonly workspace?: string
   readonly rowCount: number
   /** Whether column cards describe a systematic sample rather than every row. */
   readonly sampled: boolean
@@ -79,6 +124,10 @@ export interface ProfileReport {
   readonly scorecard: DataQualityScorecard
   /** Detected file encoding (BOM/UTF-8 validity); present only for file-loaded tables. */
   readonly encoding?: EncodingInfo
+  /** Source identity of the parsed file (hash, size, format, optional Office conversion). */
+  readonly source?: DatasetSourceInfo
+  /** SHA-256 of the active custom schema, when one was supplied. */
+  readonly schemaSha256?: string
   columns: ColumnProfile[]
   /** Storage-domain key of the persisted report, when persistence is on (set by the provider). */
   readonly reportKey?: string
@@ -109,6 +158,8 @@ export function numericProfile(values: readonly number[]): NumericProfile | unde
   if (values.length === 0) return undefined
   const sorted = [...values].sort((a, b) => a - b)
   const sum = sorted.reduce((acc, value) => acc + value, 0)
+  const mean = sum / sorted.length
+  const variance = sorted.reduce((acc, value) => acc + (value - mean) ** 2, 0) / sorted.length
   const p25 = quantile(sorted, 0.25)
   const p75 = quantile(sorted, 0.75)
   const iqr = p75 - p25
@@ -120,11 +171,13 @@ export function numericProfile(values: readonly number[]): NumericProfile | unde
     distinct: new Set(sorted).size,
     min: round6(sorted[0] as number),
     max: round6(sorted[sorted.length - 1] as number),
-    mean: round6(sum / sorted.length),
+    mean: round6(mean),
     median: round6(quantile(sorted, 0.5)),
     p25: round6(p25),
     p75: round6(p75),
     outliers,
+    sum: round6(sum),
+    stddev: round6(Math.sqrt(variance)),
   }
 }
 
@@ -183,6 +236,14 @@ function profileColumn(rows: readonly Row[], column: string, signal?: AbortSigna
   const numericValues: number[] = []
   const distinct = new Set<string>()
   const frequencies = new Map<string, number>()
+  const dateEpochs: number[] = []
+  const dateFormats = new Map<string, number>()
+  let minStringLength = Number.POSITIVE_INFINITY
+  let maxStringLength = 0
+  let stringCells = 0
+  let whitespaceCells = 0
+  const suspectedMissing = new Map<string, number>()
+  const suspect = /^(?:na|n\/a|null|nil|none|nan|\?|-+|—)$/iu
   for (const [index, row] of rows.entries()) {
     if (index % 1024 === 0) throwIfAborted(signal)
     const cell = row[column]
@@ -193,14 +254,25 @@ function profileColumn(rows: readonly Row[], column: string, signal?: AbortSigna
     const text = typeof cell === 'string' ? cell : JSON.stringify(cell)
     distinct.add(text)
     frequencies.set(text, (frequencies.get(text) ?? 0) + 1)
+    if (typeof cell === 'string') {
+      const trimmed = cell.trim()
+      if (suspect.test(trimmed)) suspectedMissing.set(trimmed, (suspectedMissing.get(trimmed) ?? 0) + 1)
+      stringCells += 1
+      minStringLength = Math.min(minStringLength, cell.length)
+      maxStringLength = Math.max(maxStringLength, cell.length)
+      if (trimmed !== cell) whitespaceCells += 1
+    }
     const numeric = parseNumeric(cell)
     if (numeric !== undefined) {
       numbers += 1
       numericValues.push(numeric)
       continue
     }
-    if (parseDate(cell) !== undefined) {
+    const date = parseDateCell(cell)
+    if (date !== undefined) {
       dates += 1
+      dateEpochs.push(date.epoch)
+      dateFormats.set(date.format, (dateFormats.get(date.format) ?? 0) + 1)
       continue
     }
     if (parseBoolean(cell) !== undefined) {
@@ -243,6 +315,31 @@ function profileColumn(rows: readonly Row[], column: string, signal?: AbortSigna
     notes,
   }
   const numeric = inferredType === 'number' ? numericProfile(numericValues) : undefined
+  const date = inferredType === 'date' && dateEpochs.length > 0
+    ? {
+        count: dateEpochs.length,
+        min: new Date(dateEpochs.reduce((min, epoch) => Math.min(min, epoch), Number.POSITIVE_INFINITY)).toISOString(),
+        max: new Date(dateEpochs.reduce((max, epoch) => Math.max(max, epoch), Number.NEGATIVE_INFINITY)).toISOString(),
+        formats: Object.fromEntries([...dateFormats.entries()].sort((a, b) => a[0].localeCompare(b[0]))),
+      }
+    : undefined
+  const stringProfile = inferredType === 'string' && stringCells > 0
+    ? {
+        count: stringCells,
+        minLength: minStringLength,
+        maxLength: maxStringLength,
+        whitespaceCells,
+      }
+    : undefined
+  const suspected = suspectedMissing.size > 0
+    ? [...suspectedMissing.entries()]
+        .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+        .slice(0, 5)
+        .map(([value, count]) => ({ value, count }))
+    : undefined
+  if (suspected !== undefined) {
+    notes.push(`possible missing-value sentinels: ${suspected.map((entry) => `${JSON.stringify(entry.value)} x${entry.count}`).join(', ')}`)
+  }
   const topValues =
     (inferredType === 'string' || inferredType === 'boolean') && distinct.size > 0 && distinct.size <= 10
       ? [...frequencies.entries()]
@@ -253,6 +350,9 @@ function profileColumn(rows: readonly Row[], column: string, signal?: AbortSigna
   return {
     ...profile,
     ...(numeric !== undefined ? { numeric } : {}),
+    ...(date !== undefined ? { date } : {}),
+    ...(stringProfile !== undefined ? { string: stringProfile } : {}),
+    ...(suspected !== undefined ? { suspectedMissing: suspected } : {}),
     ...(topValues !== undefined ? { topValues } : {}),
   }
 }
@@ -269,12 +369,15 @@ export function profileTable(
   table: Table,
   options: {
     dataset: string
+    workspace?: string | undefined
     sample?: number | undefined
     generatedAt: number
     signal?: AbortSignal | undefined
     duplicateSampleLimit?: number | undefined
     declaredSchema?: Readonly<Record<string, InferredType>> | undefined
+    schema?: TableSchema | undefined
     scorecardWeights?: Readonly<Record<ScorecardDimensionName, number>> | undefined
+    timelinessMaxAgeDays?: number | undefined
   },
 ): ProfileReport {
   throwIfAborted(options.signal)
@@ -285,12 +388,15 @@ export function profileTable(
     now: options.generatedAt,
     duplicateRows: detection.duplicateRows,
     declaredSchema: options.declaredSchema,
+    schema: options.schema,
     weights: options.scorecardWeights,
+    timelinessMaxAgeDays: options.timelinessMaxAgeDays,
     signal: options.signal,
   })
   return {
     schemaVersion: REPORT_SCHEMA_VERSION,
     dataset: options.dataset,
+    ...(options.workspace === undefined ? {} : { workspace: options.workspace }),
     rowCount: table.rows.length,
     sampled: profiled.length !== table.rows.length,
     profiledRows: profiled.length,
@@ -300,6 +406,8 @@ export function profileTable(
     duplicateSampleRowIndexes: detection.duplicateSampleRowIndexes,
     scorecard,
     ...(table.encoding !== undefined ? { encoding: table.encoding } : {}),
+    ...(table.source !== undefined ? { source: table.source } : {}),
+    ...(options.schema !== undefined ? { schemaSha256: schemaSha256(options.schema) } : {}),
     columns,
     generatedAt: options.generatedAt,
   }
@@ -321,8 +429,16 @@ export function renderProfileText(report: ProfileReport): string {
     if (column.numeric !== undefined) {
       parts.push(
         `count ${column.numeric.count}, distinct ${column.numeric.distinct}, min ${column.numeric.min}, p25 ${column.numeric.p25}, median ${column.numeric.median}, p75 ${column.numeric.p75}, max ${column.numeric.max}, mean ${column.numeric.mean}` +
+          `, sum ${column.numeric.sum}, stddev ${column.numeric.stddev}` +
           (column.numeric.outliers > 0 ? `, ${column.numeric.outliers} IQR outliers` : ''),
       )
+    }
+    if (column.date !== undefined) {
+      parts.push(`date range ${column.date.min} .. ${column.date.max}`)
+    }
+    if (column.string !== undefined) {
+      parts.push(`length ${column.string.minLength}..${column.string.maxLength}` +
+        (column.string.whitespaceCells > 0 ? `, ${column.string.whitespaceCells} whitespace-padded` : ''))
     }
     if (column.topValues !== undefined) {
       parts.push(`top: ${column.topValues.map((entry) => `${JSON.stringify(entry.value)} x${entry.count}`).join(', ')}`)

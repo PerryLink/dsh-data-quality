@@ -9,6 +9,11 @@
 
 import { isMissing, parseDate, parseNumeric, throwIfAborted, type Cell, type DocumentRoot, type Row, type Table } from './dataset.ts'
 import type { CitationCheckRequest, CitationCheckResult } from './service.ts'
+import { HarnessError } from '@deepseek-ai/dsh-error'
+import { compileUserRegex } from './regex.ts'
+import { evaluateSchema, schemaSha256, type SchemaEvaluation, type TableSchema } from './schema.ts'
+import type { DatasetSourceInfo } from './dataset.ts'
+import { REPORT_SCHEMA_VERSION } from './version.ts'
 
 /** One declarative verification rule (discriminated on `rule`). */
 export type VerifyRule =
@@ -27,7 +32,7 @@ export type VerifyRule =
   | { readonly rule: 'freshness'; readonly column: string; readonly maxAgeDays: number; readonly asOf?: string }
 
 /** Raised for invalid rules; `message` names the rule index and reason. */
-export class VerifyRuleError extends Error {
+export class VerifyRuleError extends HarnessError {
   /**
    * @param ruleIndex - index of the offending rule in the request array.
    * @param message - actionable human-readable detail.
@@ -36,22 +41,34 @@ export class VerifyRuleError extends Error {
     readonly ruleIndex: number,
     message: string,
   ) {
-    super(message)
+    super(message, 'INVALID_VERIFY_RULE')
     this.name = 'VerifyRuleError'
   }
 }
 
 /** The metrics a verification expectation can reconcile. */
-export type VerifyMetric = 'rowCount' | 'columnSum' | 'columnMean' | 'uniqueCount' | 'nullCount'
+export type VerifyMetric =
+  | 'rowCount'
+  | 'columnSum'
+  | 'columnMean'
+  | 'uniqueCount'
+  | 'nullCount'
+  | 'missingRate'
+  | 'duplicateRate'
+  | 'distinctCount'
+  | 'columnCount'
+  | 'schemaConformance'
 
 /** One metric expectation: an expected value plus an optional relative tolerance. */
 export interface VerifyExpectation {
   readonly metric: VerifyMetric
-  /** Required for every metric except `rowCount`. */
+  /** Required for metrics that address one column. */
   readonly column?: string
   readonly expected: number
   /** Optional relative tolerance in [0, 1]; falls back to the configured `defaultTolerance`. */
   readonly tolerance?: number
+  /** Comparison against the expected value; defaults to `==`. */
+  readonly comparator?: '==' | '<=' | '>=' | '<' | '>'
 }
 
 /** One expectation's reconciliation outcome. */
@@ -62,11 +79,13 @@ export interface VerifyExpectationResult {
   readonly expected: number
   readonly actual: number
   readonly tolerance: number
+  /** The comparison operator applied. */
+  readonly comparator: '==' | '<=' | '>=' | '<' | '>'
   readonly passed: boolean
 }
 
 /** Raised for invalid expectations; `message` names the expectation index and reason. */
-export class VerifyExpectationError extends Error {
+export class VerifyExpectationError extends HarnessError {
   /**
    * @param expectationIndex - index of the offending expectation in the request array.
    * @param message - actionable human-readable detail.
@@ -75,7 +94,7 @@ export class VerifyExpectationError extends Error {
     readonly expectationIndex: number,
     message: string,
   ) {
-    super(message)
+    super(message, 'INVALID_VERIFY_EXPECTATION')
     this.name = 'VerifyExpectationError'
   }
 }
@@ -103,12 +122,22 @@ export interface VerifyRuleResult {
 
 /** The full verify report (also the persisted and tool-returned value). */
 export interface VerifyReport {
+  /** The persisted-report schema version. */
+  readonly schemaVersion: number
   readonly dataset: string
+  /** Absolute workspace root the dataset was resolved inside, when known. */
+  readonly workspace?: string
   readonly passed: boolean
   readonly rowCount: number
   readonly rules: VerifyRuleResult[]
   /** Metric-reconciliation outcomes (empty when no expectations were given). */
   readonly expectations: VerifyExpectationResult[]
+  /** Custom-schema evaluation, when a schema was supplied. */
+  readonly schema?: SchemaEvaluation
+  /** SHA-256 of the active custom schema, when one was supplied. */
+  readonly schemaSha256?: string
+  /** Source identity of the parsed file (hash, size, format, optional Office conversion). */
+  readonly source?: DatasetSourceInfo
   /** Storage-domain key of the persisted report, when persistence is on (set by the provider). */
   readonly reportKey?: string
   /** Injected generation timestamp (epoch ms). */
@@ -165,33 +194,105 @@ function evaluate(
 const CROSS_OPS = ['<', '<=', '==', '!=', '>=', '>'] as const
 
 /** The metric ids, for validation and diagnostics. */
-const VERIFY_METRICS = ['rowCount', 'columnSum', 'columnMean', 'uniqueCount', 'nullCount'] as const
+const VERIFY_METRICS = [
+  'rowCount',
+  'columnSum',
+  'columnMean',
+  'uniqueCount',
+  'nullCount',
+  'missingRate',
+  'duplicateRate',
+  'distinctCount',
+  'columnCount',
+  'schemaConformance',
+] as const
+
+const COLUMN_METRICS: ReadonlySet<VerifyMetric> = new Set([
+  'columnSum',
+  'columnMean',
+  'uniqueCount',
+  'nullCount',
+  'missingRate',
+  'distinctCount',
+])
+
+const COLUMN_FREE_METRICS: ReadonlySet<VerifyMetric> = new Set([
+  'rowCount',
+  'duplicateRate',
+  'columnCount',
+  'schemaConformance',
+])
+
+const COMPARATORS = ['==', '<=', '>=', '<', '>'] as const
 
 /** Throw unless the expectation is well-formed (metric/column/tolerance). */
-function validateExpectation(table: Table, expectation: VerifyExpectation, index: number): void {
+function validateExpectation(
+  table: Table,
+  expectation: VerifyExpectation,
+  index: number,
+  schema: TableSchema | undefined,
+): void {
   if (!VERIFY_METRICS.includes(expectation.metric)) {
     throw new VerifyExpectationError(index, `expectation ${index}: unknown metric ${JSON.stringify(expectation.metric)} (expected one of ${VERIFY_METRICS.join(', ')})`)
   }
-  if (expectation.metric !== 'rowCount') {
+  if (COLUMN_METRICS.has(expectation.metric)) {
     if (expectation.column === undefined || expectation.column === '') {
       throw new VerifyExpectationError(index, `expectation ${index}: metric ${expectation.metric} requires a column`)
     }
     if (!table.columns.includes(expectation.column)) {
       throw new VerifyExpectationError(index, `expectation ${index}: unknown column ${JSON.stringify(expectation.column)} (columns: ${table.columns.join(', ')})`)
     }
-  } else if (expectation.column !== undefined) {
-    throw new VerifyExpectationError(index, `expectation ${index}: metric rowCount takes no column, got ${JSON.stringify(expectation.column)}`)
+  } else if (COLUMN_FREE_METRICS.has(expectation.metric)) {
+    if (expectation.column !== undefined) {
+      throw new VerifyExpectationError(index, `expectation ${index}: metric ${expectation.metric} takes no column, got ${JSON.stringify(expectation.column)}`)
+    }
+  }
+  if (expectation.metric === 'schemaConformance' && schema === undefined) {
+    throw new VerifyExpectationError(index, `expectation ${index}: metric schemaConformance requires a schema`)
+  }
+  if (expectation.comparator !== undefined && !COMPARATORS.includes(expectation.comparator)) {
+    throw new VerifyExpectationError(index, `expectation ${index}: unsupported comparator ${JSON.stringify(expectation.comparator)} (expected one of ${COMPARATORS.join(' ')})`)
   }
   if (expectation.tolerance !== undefined && (typeof expectation.tolerance !== 'number' || !Number.isFinite(expectation.tolerance) || expectation.tolerance < 0 || expectation.tolerance > 1)) {
     throw new VerifyExpectationError(index, `expectation ${index}: tolerance must be a finite number in [0, 1], got ${String(expectation.tolerance)}`)
   }
+  if (expectation.tolerance !== undefined && expectation.comparator !== undefined && expectation.comparator !== '==') {
+    throw new VerifyExpectationError(index, `expectation ${index}: tolerance applies only to comparator "=="`)
+  }
 }
 
 /** Compute the deterministic actual value of one expectation's metric. */
-function metricValueOf(table: Table, expectation: VerifyExpectation): number {
+function metricValueOf(
+  table: Table,
+  expectation: VerifyExpectation,
+  schemaEvaluation: SchemaEvaluation | undefined,
+): number {
   switch (expectation.metric) {
     case 'rowCount':
       return table.rows.length
+    case 'columnCount':
+      return table.columns.length
+    case 'duplicateRate': {
+      if (table.rows.length === 0) return 0
+      const seen = new Set<string>()
+      let duplicates = 0
+      for (const row of table.rows) {
+        const key = JSON.stringify(table.columns.map((column) => row[column] ?? null))
+        if (seen.has(key)) duplicates += 1
+        else seen.add(key)
+      }
+      return duplicates / table.rows.length
+    }
+    case 'missingRate': {
+      if (table.rows.length === 0) return 0
+      let missing = 0
+      for (const row of table.rows) {
+        if (isMissing(row[expectation.column as string])) missing += 1
+      }
+      return missing / table.rows.length
+    }
+    case 'schemaConformance':
+      return schemaEvaluation?.score ?? 0
     case 'nullCount': {
       let count = 0
       for (const row of table.rows) {
@@ -208,6 +309,8 @@ function metricValueOf(table: Table, expectation: VerifyExpectation): number {
       }
       return distinct.size
     }
+    case 'distinctCount':
+      return metricValueOf(table, { ...expectation, metric: 'uniqueCount' }, schemaEvaluation)
     case 'columnSum':
     case 'columnMean': {
       let sum = 0
@@ -238,22 +341,41 @@ export function verifyExpectations(
   expectations: readonly VerifyExpectation[],
   defaultTolerance: number,
   signal?: AbortSignal,
+  context: { schema?: TableSchema | undefined; schemaEvaluation?: SchemaEvaluation | undefined } = {},
 ): VerifyExpectationResult[] {
   return expectations.map((expectation, index) => {
     throwIfAborted(signal)
-    validateExpectation(table, expectation, index)
-    const actual = metricValueOf(table, expectation)
+    validateExpectation(table, expectation, index, context.schema)
+    const actual = metricValueOf(table, expectation, context.schemaEvaluation)
+    const comparator = expectation.comparator ?? '=='
     const tolerance = expectation.tolerance ?? defaultTolerance
-    const passed = numericClose(actual, expectation.expected, tolerance)
+    const passed = compareNumeric(actual, expectation.expected, comparator, tolerance)
     return {
       metric: expectation.metric,
       ...(expectation.column !== undefined ? { column: expectation.column } : {}),
       expected: expectation.expected,
       actual,
       tolerance,
+      comparator,
       passed,
     }
   })
+}
+
+/** Apply the expectation comparator; `==` uses relative tolerance. */
+function compareNumeric(
+  actual: number,
+  expected: number,
+  comparator: '==' | '<=' | '>=' | '<' | '>',
+  tolerance: number,
+): boolean {
+  switch (comparator) {
+    case '==': return numericClose(actual, expected, tolerance)
+    case '<=': return actual <= expected
+    case '>=': return actual >= expected
+    case '<': return actual < expected
+    case '>': return actual > expected
+  }
 }
 
 /**
@@ -275,9 +397,13 @@ export function verifyTable(
     signal?: AbortSignal | undefined
     expectations?: readonly VerifyExpectation[] | undefined
     defaultTolerance?: number | undefined
+    schema?: TableSchema | undefined
   },
 ): Omit<VerifyReport, 'dataset'> {
-  if (rules.length === 0) {
+  const schemaEvaluation = options.schema === undefined
+    ? undefined
+    : evaluateSchema(table, options.schema, { evidenceRowLimit: options.evidenceRowLimit, signal: options.signal })
+  if (rules.length === 0 && schemaEvaluation === undefined) {
     throw new VerifyRuleError(0, 'rules must be a non-empty array')
   }
   const results: VerifyRuleResult[] = []
@@ -337,7 +463,7 @@ export function verifyTable(
         requireColumn(table.columns, rule.column, ruleIndex)
         let pattern: RegExp
         try {
-          pattern = new RegExp(rule.pattern, rule.flags ?? '')
+          pattern = compileUserRegex(rule.pattern, rule.flags ?? '')
         } catch (error) {
           throw new VerifyRuleError(ruleIndex, `rule ${ruleIndex}: invalid regex ${JSON.stringify(rule.pattern)}: ${error instanceof Error ? error.message : String(error)}`)
         }
@@ -475,12 +601,24 @@ export function verifyTable(
     }
     results.push(result)
   }
-  const expectations = verifyExpectations(table, options.expectations ?? [], options.defaultTolerance ?? 1e-9, options.signal)
+  const expectations = verifyExpectations(
+    table,
+    options.expectations ?? [],
+    options.defaultTolerance ?? 1e-9,
+    options.signal,
+    { schema: options.schema, schemaEvaluation },
+  )
   return {
-    passed: results.every((result) => result.passed) && expectations.every((expectation) => expectation.passed),
+    schemaVersion: REPORT_SCHEMA_VERSION,
+    passed: results.every((result) => result.passed) &&
+      expectations.every((expectation) => expectation.passed) &&
+      (schemaEvaluation?.passed ?? true),
     rowCount: table.rows.length,
     rules: results,
     expectations,
+    ...(schemaEvaluation === undefined ? {} : { schema: schemaEvaluation }),
+    ...(options.schema === undefined ? {} : { schemaSha256: schemaSha256(options.schema) }),
+    ...(table.source === undefined ? {} : { source: table.source }),
     generatedAt: options.now(),
   }
 }
@@ -501,7 +639,21 @@ export function renderVerifyText(report: VerifyReport): string {
   }
   for (const expectation of report.expectations) {
     const target = expectation.column !== undefined ? `${expectation.metric}(${expectation.column})` : expectation.metric
-    lines.push(`- [${expectation.passed ? 'pass' : 'FAIL'}] expectation ${target}: actual ${expectation.actual} vs expected ${expectation.expected} (tolerance ${expectation.tolerance})`)
+    lines.push(`- [${expectation.passed ? 'pass' : 'FAIL'}] expectation ${target}: actual ${expectation.actual} ${expectation.comparator} expected ${expectation.expected}` +
+      (expectation.comparator === '==' ? ` (tolerance ${expectation.tolerance})` : ''))
+  }
+  if (report.schema !== undefined) {
+    lines.push(`- [${report.schema.passed ? 'pass' : 'FAIL'}] schema: ${report.schema.passedChecks}/${report.schema.totalChecks} checks passed` +
+      (report.schema.score === null ? '' : ` (score ${(report.schema.score * 100).toFixed(1)}%)`))
+    for (const check of report.schema.checks) {
+      if (check.passed) continue
+      lines.push(`    [FAIL] ${check.check}${check.column === undefined ? '' : `(${check.column})`}: ${check.failedCount}/${check.checkedCount} failed` +
+        (check.note === undefined ? '' : ` — ${check.note}`))
+      for (const row of check.evidence) {
+        const cells = Object.entries(row.values).map(([column, value]) => `${column}=${JSON.stringify(value)}`).join(', ')
+        lines.push(`      row ${row.rowIndex}: ${cells}`)
+      }
+    }
   }
   return lines.join('\n')
 }

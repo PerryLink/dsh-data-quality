@@ -16,7 +16,6 @@ const warnings = []
 
 // All five README editions are published; every version line present must agree.
 const READMES = ['README.md', 'README-en.md', 'README-es.md', 'README-pt.md', 'README-hi.md']
-const REQUIRED = new Set(['README.md', 'README-en.md'])
 const CURRENT_VERSION = /(?:当前版本|Current version|Versión actual|Versão atual|वर्तमान संस्करण)[^\d`]{0,24}`?\s*v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)/iu
 
 for (const file of READMES) {
@@ -53,12 +52,16 @@ const dshVersions = pkg.dshWorkshop?.compatibility?.dshVersions
 if (!Array.isArray(dshVersions)) {
   warnings.push('dshWorkshop.compatibility.dshVersions is missing')
 } else {
-  for (const required of ['0.2.2-rc.5', '0.2.3-alpha.4']) {
+  for (const required of ['0.2.2-rc.5', '0.3.0-rc.3']) {
     if (!dshVersions.includes(required)) failures.push(`dshVersions is missing ${required}`)
   }
   if (new Set(dshVersions).size !== dshVersions.length) {
     warnings.push('dshVersions contains duplicates')
   }
+}
+
+if (pkg.dsh?.client?.platform !== 'web' || pkg.exports?.['./client'] === undefined) {
+  failures.push('dsh.client.platform must be "web" and exports["./client"] must exist for the Web tool cards')
 }
 
 const dshEngine = pkg.engines?.dsh

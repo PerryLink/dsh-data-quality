@@ -6,6 +6,7 @@
  */
 
 import z from '@deepseek-ai/schemastery'
+import { DATASET_EXTENSIONS, DEFAULT_ALLOWED_EXTENSIONS, isKnownDatasetExtension } from './formats.ts'
 
 /** Per-dimension scorecard weights (all optional; defaults fill to `1` = equal). */
 export interface ScorecardWeights {
@@ -50,6 +51,14 @@ export interface Config {
   storeReports?: boolean
   /** Per-dimension weights for the scorecard's weighted overall total (non-negative). */
   scorecardWeights?: ScorecardWeights
+  /** Maximum persisted reports kept per kind; `0` keeps every report. */
+  maxReportsPerKind?: number
+  /**
+   * Date cells older than this many days (relative to the run clock) count as
+   * untimely in the scorecard; `0` disables stale-date scoring (future dates
+   * are still untimely).
+   */
+  timelinessMaxAgeDays?: number
 }
 
 /** Fully resolved config handed to the runtime. */
@@ -63,6 +72,8 @@ export interface ResolvedConfig {
   readonly workspaceRoot: string
   readonly storeReports: boolean
   readonly scorecardWeights: Required<ScorecardWeights>
+  readonly maxReportsPerKind: number
+  readonly timelinessMaxAgeDays: number
 }
 
 /** Schemastery schema: the loader validates and fills defaults before `apply`. */
@@ -72,7 +83,7 @@ export const Config: z<Config> = z.object({
   maxFileSizeMB: z.number().default(64),
   defaultTolerance: z.number().default(1e-9),
   evidenceRowLimit: z.number().default(20),
-  allowedExtensions: z.array(z.string()).default(['.csv', '.tsv', '.json', '.jsonl']),
+  allowedExtensions: z.array(z.string()).default([...DEFAULT_ALLOWED_EXTENSIONS]),
   workspaceRoot: z.string().default(''),
   storeReports: z.boolean().default(true),
   scorecardWeights: z
@@ -85,6 +96,8 @@ export const Config: z<Config> = z.object({
       accuracy: z.number().default(1),
     })
     .default(EQUAL_WEIGHTS),
+  maxReportsPerKind: z.number().default(0),
+  timelinessMaxAgeDays: z.number().default(0),
 })
 
 /** Throw unless `value` is a positive safe integer. */
@@ -117,9 +130,14 @@ export function resolveConfig(config: Config = {}): ResolvedConfig {
   const evidenceRowLimit = config.evidenceRowLimit ?? 20
   assertPositiveInt('evidenceRowLimit', evidenceRowLimit)
 
-  const allowedExtensions = (config.allowedExtensions ?? ['.csv', '.tsv', '.json', '.jsonl']).map((ext) => {
-    if (!/^\.[a-z0-9]+$/u.test(ext)) {
+  const allowedExtensions = (config.allowedExtensions ?? [...DEFAULT_ALLOWED_EXTENSIONS]).map((ext) => {
+    if (!/^(?:\.[a-z0-9]+)+$/u.test(ext)) {
       throw new TypeError(`allowedExtensions entries must be dot-prefixed lowercase extensions, got ${JSON.stringify(ext)}`)
+    }
+    if (!isKnownDatasetExtension(ext)) {
+      throw new TypeError(
+        `allowedExtensions entry ${JSON.stringify(ext)} is not a supported dataset extension; choose from ${DATASET_EXTENSIONS.map((entry) => entry.extension).join(', ')}`,
+      )
     }
     return ext
   })
@@ -128,6 +146,14 @@ export function resolveConfig(config: Config = {}): ResolvedConfig {
   }
 
   const scorecardWeights = resolveScorecardWeights(config.scorecardWeights)
+  const maxReportsPerKind = config.maxReportsPerKind ?? 0
+  if (!Number.isSafeInteger(maxReportsPerKind) || maxReportsPerKind < 0) {
+    throw new TypeError(`maxReportsPerKind must be a non-negative safe integer, got ${String(maxReportsPerKind)}`)
+  }
+  const timelinessMaxAgeDays = config.timelinessMaxAgeDays ?? 0
+  if (!Number.isFinite(timelinessMaxAgeDays) || timelinessMaxAgeDays < 0) {
+    throw new TypeError(`timelinessMaxAgeDays must be a non-negative finite number, got ${String(timelinessMaxAgeDays)}`)
+  }
 
   return {
     enabled: config.enabled ?? true,
@@ -139,6 +165,8 @@ export function resolveConfig(config: Config = {}): ResolvedConfig {
     workspaceRoot: config.workspaceRoot ?? '',
     storeReports: config.storeReports ?? true,
     scorecardWeights,
+    maxReportsPerKind,
+    timelinessMaxAgeDays,
   }
 }
 

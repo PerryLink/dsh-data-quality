@@ -8,6 +8,7 @@
  */
 
 import { isMissing, parseBoolean, parseDate, parseNumeric, throwIfAborted, type Cell, type Row, type Table } from './dataset.ts'
+import { HarnessError } from '@deepseek-ai/dsh-error'
 
 /** One declarative cleaning rule (discriminated on `rule`). */
 export type CleanRule =
@@ -29,7 +30,7 @@ export type CleanRule =
     }
 
 /** Raised for invalid rules or unknown columns; `message` names the rule index and reason. */
-export class CleanRuleError extends Error {
+export class CleanRuleError extends HarnessError {
   /**
    * @param ruleIndex - index of the offending rule in the request array.
    * @param message - actionable human-readable detail.
@@ -38,7 +39,7 @@ export class CleanRuleError extends Error {
     readonly ruleIndex: number,
     message: string,
   ) {
-    super(message)
+    super(message, 'INVALID_CLEAN_RULE')
     this.name = 'CleanRuleError'
   }
 }
@@ -183,7 +184,7 @@ function applyCoerceType(table: Table, rule: Extract<CleanRule, { rule: 'coerce-
       }
       case 'boolean': {
         const bool = parseBoolean(cell)
-        value = bool === undefined ? undefined : String(bool)
+        value = bool === undefined ? undefined : bool
         break
       }
     }
@@ -192,7 +193,7 @@ function applyCoerceType(table: Table, rule: Extract<CleanRule, { rule: 'coerce-
       if (failureExamples.length < 3) failureExamples.push(JSON.stringify(cell))
       return { ...row, [rule.column]: null }
     }
-    coerced += 1
+    if (!Object.is(value, cell)) coerced += 1
     return { ...row, [rule.column]: value }
   })
   const detail = `${coerced} value(s) coerced to ${rule.to}` +
@@ -226,7 +227,7 @@ function applyNormalizeUnit(table: Table, rule: Extract<CleanRule, { rule: 'norm
     if (isMissing(cell)) return row
     const plain = parseNumeric(cell)
     if (plain !== undefined) {
-      normalized += 1
+      if (!Object.is(plain, cell)) normalized += 1
       return { ...row, [rule.column]: plain }
     }
     if (typeof cell === 'string') {

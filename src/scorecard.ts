@@ -9,6 +9,7 @@
 
 import { isMissing, parseBoolean, parseDateCell, parseNumeric, throwIfAborted, type Table } from './dataset.ts'
 import type { InferredType } from './profile.ts'
+import { evaluateSchema, type TableSchema } from './schema.ts'
 
 /** The six scorecard dimension ids, in report order. */
 export type ScorecardDimensionName = 'completeness' | 'uniqueness' | 'validity' | 'consistency' | 'timeliness' | 'accuracy'
@@ -92,7 +93,9 @@ export function computeScorecard(
     now: number
     duplicateRows: number
     declaredSchema?: Readonly<Record<string, InferredType>> | undefined
+    schema?: TableSchema | undefined
     weights?: Readonly<Record<ScorecardDimensionName, number>> | undefined
+    timelinessMaxAgeDays?: number | undefined
     signal?: AbortSignal | undefined
   },
 ): DataQualityScorecard {
@@ -104,6 +107,8 @@ export function computeScorecard(
   let missingCells = 0
   let dateCells = 0
   let futureDateCells = 0
+  let staleDateCells = 0
+  const maxAgeDays = options.timelinessMaxAgeDays ?? 0
 
   for (const [index, row] of table.rows.entries()) {
     if (index % 1024 === 0) throwIfAborted(options.signal)
@@ -127,6 +132,7 @@ export function computeScorecard(
         bump(columnStats.formats, date.format)
         dateCells += 1
         if (date.epoch > options.now) futureDateCells += 1
+        else if (maxAgeDays > 0 && date.epoch < options.now - maxAgeDays * 86_400_000) staleDateCells += 1
         continue
       }
       if (parseBoolean(cell) !== undefined) {
@@ -181,9 +187,15 @@ export function computeScorecard(
   const timeliness: ScorecardDimension =
     dateCells === 0
       ? { name: 'timeliness', score: null, note: 'undetermined: no date cells' }
-      : dimension('timeliness', round6(1 - futureDateCells / dateCells), dateCells - futureDateCells, dateCells)
+      : {
+          name: 'timeliness',
+          score: round6(1 - (futureDateCells + staleDateCells) / dateCells),
+          note: `${dateCells - futureDateCells - staleDateCells}/${dateCells}` +
+            (futureDateCells > 0 ? `; ${futureDateCells} future-dated` : '') +
+            (staleDateCells > 0 ? `; ${staleDateCells} older than ${maxAgeDays} day(s)` : ''),
+        }
 
-  const accuracy = computeAccuracy(stats, table, options.declaredSchema)
+  const accuracy = computeAccuracy(stats, table, options.declaredSchema, options.schema, options.signal)
 
   const dimensions = [completeness, uniqueness, validity, consistency, timeliness, accuracy]
   const scores = dimensions.map((entry) => entry.score).filter((score): score is number => score !== null)
@@ -218,7 +230,23 @@ function computeAccuracy(
   stats: ReadonlyMap<string, ColumnStats>,
   table: Table,
   declaredSchema: Readonly<Record<string, InferredType>> | undefined,
+  schema: TableSchema | undefined,
+  signal?: AbortSignal,
 ): ScorecardDimension {
+  if (schema !== undefined) {
+    const evaluation = evaluateSchema(table, schema, { evidenceRowLimit: 0, signal })
+    if (evaluation.score === null) {
+      return { name: 'accuracy', score: null, note: 'undetermined: the declared schema produced no applicable checks' }
+    }
+    const failed = evaluation.checks.filter((check) => !check.passed)
+    const detail = failed.slice(0, 4).map((check) => `${check.column ?? check.check}:${check.check}`).join(', ')
+    return {
+      name: 'accuracy',
+      score: evaluation.score,
+      note: `${evaluation.passedChecks}/${evaluation.totalChecks} schema checks passed` +
+        (failed.length === 0 ? '' : `; failed: ${detail}${failed.length > 4 ? `, +${failed.length - 4} more` : ''}`),
+    }
+  }
   if (declaredSchema === undefined || Object.keys(declaredSchema).length === 0) {
     return { name: 'accuracy', score: null, note: 'undetermined: no declared schema or external truth to compare against; accuracy is never fabricated' }
   }

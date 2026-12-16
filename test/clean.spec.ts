@@ -76,14 +76,14 @@ describe('coerce-type', () => {
     expect(result.logs[0]?.detail).toMatch(/1 failure/)
   })
 
-  it('coerces dates to ISO and booleans to text', () => {
+  it('coerces dates to ISO and booleans to boolean values', () => {
     const result = run('d,b\n2026/8/2,yes\nnot-a-date,maybe\n', [
       { rule: 'coerce-type', column: 'd', to: 'date' },
       { rule: 'coerce-type', column: 'b', to: 'boolean' },
     ])
     expect(result.rows[0]?.['d']).toBe('2026-08-02')
     expect(result.rows[1]?.['d']).toBeNull()
-    expect(result.rows[0]?.['b']).toBe('true')
+    expect(result.rows[0]?.['b']).toBe(true)
     expect(result.rows[1]?.['b']).toBeNull()
   })
 

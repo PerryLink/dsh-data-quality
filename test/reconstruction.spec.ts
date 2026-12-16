@@ -116,10 +116,11 @@ describe('model-visible ⟺ logged (C5)', () => {
     expect(value.reportKey).toBeDefined()
     const record = await readReport(base, value.reportKey as string)
     expect(record?.kind).toBe('clean')
+    if (record === undefined) return
     // The persisted report now carries the preview, so the canonical value is
     // fully reconstructable from the log + storage report.
     expect(record?.report).toEqual(withoutReportKey(value))
-    expect((record?.report.preview as { rows: unknown[] }).rows).toHaveLength(value.preview.rows.length)
+    expect((record.report.preview as { rows: unknown[] }).rows).toHaveLength(value.preview.rows.length)
   })
 
   it('verify: event summary is a projection and the report reconstructs the result', async () => {

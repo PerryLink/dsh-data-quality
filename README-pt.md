@@ -2,7 +2,7 @@
 
 <img src="https://raw.githubusercontent.com/PerryLink/dsh-data-quality/main/docs/assets/dsh-data-quality-tool-card-2026-12-13.png" width="100%" alt="Cartão real do resultado de dsh-data-quality: a chamada data_profile expandida na interface web do DeepSeek Harness, com os argumentos de entrada e a saída real">
 
-<sub>Captura real (2026-12-13, DSH <code>dsh-v0.3.0-rc.1</code>): a interface web renderiza o resultado de <code>data_profile</code> sobre o fixture incluído <code>fixtures/dirty-fund-holdings.csv</code> — 10 linhas × 6 colunas, 1 linha duplicada (10,0%), notas de tipos mistos em nav/nav_date/holding_value e o cartão DAMA de seis dimensões (completeness 96,7%, uniqueness 90,0%, validity 91,4%, consistency 87,9%, timeliness 100,0%, accuracy indeterminado). A sessão é um fixture v4 validado pelo host e construído com a saída real, não um mockup.</sub>
+<sub>Captura real histórica (2026-12-13, DSH <code>dsh-v0.3.0-rc.1</code>, capturada antes dos cartões Web integrados): a interface web renderiza o resultado de <code>data_profile</code> sobre o fixture incluído <code>fixtures/dirty-fund-holdings.csv</code> — 10 linhas x 6 colunas, 1 linha duplicada (10,0%), notas de tipos mistos em nav/nav_date/holding_value e o scorecard DAMA de seis dimensões (completeness 96,7%, uniqueness 90,0%, validity 91,4%, consistency 87,9%, timeliness 100,0%, accuracy indeterminado). A sessão é um fixture v4 validado pelo host e construído com a saída real da ferramenta, não um mockup.</sub>
 
 # dsh-data-quality
 
@@ -10,9 +10,9 @@ Versão atual `0.3.36`.
 
 **Pare de fazer o modelo calcular: entregue um CSV e receba um perfil, um dataset limpo e um relatório que você pode reabrir.**
 
-Um plugin determinista de qualidade de dados para o DeepSeek Harness: contagens de linhas e colunas, taxas de ausentes, linhas duplicadas, tipos inferidos, um scorecard DAMA de seis dimensões e sete tipos de regras de verificação — tudo calculado em TypeScript puro dentro do processo do harness, com relatórios persistidos no domínio de armazenamento, `data_quality`.
+Um plugin determinista de qualidade de dados para o DeepSeek Harness: quatro ferramentas, contratos de tabela personalizados e quality gates, perfilagem/limpeza/verificação deterministas, um scorecard DAMA de seis dimensões, relatórios rastreáveis identificados por workspace, comando/skill/cartões Web opcionais e entradas gzip/Office — tudo calculado em TypeScript puro dentro do processo do harness.
 
-Última verificação: DeepSeek Harness `dsh-v0.3.0-rc.1` (2026-12-12).
+Última verificação: DeepSeek Harness `dsh-v0.3.0-rc.3` (2026-12-16).
 
 [Instalar](#instalação-em-três-passos) · [Configuração](#configuração) · [FAQ](#faq) · [简体中文](README.md) · [English](README-en.md) · [Español](README-es.md) · [Português](README-pt.md) · [हिन्दी](README-hi.md)
 
@@ -39,16 +39,12 @@ dsh plugin --profile <name> add dsh-data-quality
 
 ## O que é
 
-Entregue um CSV ao modelo e o `dsh-data-quality` o lê como um dataset estruturado e calcula com funções puras tudo o que você deveria saber: linhas e colunas, quais colunas são de tipo misto, quanto falta, quanto está duplicado, como são as distribuições numéricas e os outliers IQR — e no fim um scorecard DAMA de seis dimensões. Limpeza e verificação são expressas como regras declarativas; cada execução persiste o relatório no domínio de armazenamento `data_quality` e devolve um `reportKey`, então cada número que o modelo mostra pode ser reaberto em vez de "sentido". Todo o cálculo é TypeScript dentro do processo do harness: sem rede, sem credenciais, sem processos externos, sem chamadas ao modelo.
+Entregue ao modelo um dataset do workspace (CSV/TSV/JSON/JSONL, suas variantes `.gz`, ou workbooks do Office pela OfficeKit opcional) e o `dsh-data-quality` o lê como um dataset estruturado e calcula com funções puras tudo o que você deveria saber: linhas e colunas, quais colunas são de tipo misto, quanto falta, quanto está duplicado, como são as distribuições numéricas, de datas e de texto — e no fim um scorecard DAMA de seis dimensões. Limpeza, verificação e contratos de schema são expressos declarativamente; cada execução persiste um relatório rastreável no domínio de armazenamento `data_quality` e devolve um `reportKey`, então cada número que o modelo mostra pode ser reaberto em vez de "sentido". Todo o cálculo é TypeScript dentro do processo do harness: sem rede, sem credenciais, sem chamadas ao modelo; a conversão Office, quando habilitada, é delegada ao serviço OfficeKit do host.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/PerryLink/dsh-data-quality/main/docs/assets/dsh-data-quality-flow-v5-dark.svg">
-  <img src="https://raw.githubusercontent.com/PerryLink/dsh-data-quality/main/docs/assets/dsh-data-quality-flow-v5-light.svg" width="100%" alt="Estrutura do dsh-data-quality: um dataset somente leitura (.csv/.tsv/.json/.jsonl com maxRows 200000 e maxFileSizeMB 64) se abre em leque para os instrumentos determinísticos profile, clean e verify; clean também grava o perfil clean-diff antes/depois e entrega sua tabela de saída ao verify; todas as execuções convergem no livro de relatórios do domínio data_quality com o reportKey determinístico, e o fio de releitura confronta as citações com o dataset: verified / mismatch / not-found / unverifiable">
+  <img src="https://raw.githubusercontent.com/PerryLink/dsh-data-quality/main/docs/assets/dsh-data-quality-flow-v5-light.svg" width="100%" alt="Estrutura do dsh-data-quality: um dataset somente leitura (.csv/.tsv/.json/.jsonl com maxRows 200000 e maxFileSizeMB 64) se abre em leque para os instrumentos determinísticos profile, clean e verify; clean também grava o perfil clean-diff antes/depois e entrega sua tabela de saída ao verify; todas as execuções convergem no livro de relatórios do domínio data_quality com o reportKey determinístico, o data_report reabre ou exporta relatórios, e o fio de releitura confronta as citações com o snapshot: verified / mismatch / not-found / unverifiable">
 </picture>
-
-![dsh-data-quality: mockup ilustrativo (saída real renderizada) de terminal](https://raw.githubusercontent.com/PerryLink/dsh-data-quality/main/docs/assets/dsh-data-quality-demo.gif)
-
-*Mockup ilustrativo: quadros animados renderizados a partir da saída real do comando neste repositório (não é uma captura de tela).*
 
 ## Instalação em três passos
 
@@ -97,13 +93,14 @@ Entregue um CSV ao modelo e o `dsh-data-quality` o lê como um dataset estrutura
 
 ## Capacidades principais
 
-- **Serviço `ctx.dataQuality`** — um serviço Cordis que outros plugins podem consumir opcionalmente (`inject = ['dataQuality']`). Além das três operações sobre datasets por trás das ferramentas, implementa o contrato congelado `verifyCitations(request)`: verifica se números/strings citados num documento batem com um snapshot do dataset, com comparação numérica por tolerância relativa e estados `verified` / `mismatch` / `not-found` / `unverifiable`.
-- **Ferramenta `data_profile`** — contagens de linhas/colunas, tipos de coluna inferidos (number/date/boolean/string/empty/mixed), taxas de ausentes, contagens de únicos, distribuições numéricas (min/max/mean/median/p25/p75), contagem de outliers IQR, notas de suspeita por tipos mistos e deteção de linhas duplicadas por hash sha256 do conteúdo da tabela inteira (taxa de duplicados mais uma amostra limitada de índices de linhas duplicadas). Acrescenta um scorecard DAMA determinista de seis dimensões (completeness, uniqueness, validity, consistency, timeliness, accuracy — accuracy é reportada como undetermined sem schema declarado, nunca inventada). Amostragem sistemática determinista opcional para arquivos grandes.
-- **Ferramenta `data_clean`** — regras declarativas de limpeza em ordem: `dedupe` (por grupo de colunas), `fill-missing` (constant/mean/median/forward), `coerce-type` (number/date/boolean; as falhas são contadas e viram ausentes), `normalize-unit` (p. ex. sufixos 万/亿 para unidades base), `trim`, `map-values` (mapeamento de enums). Devolve um log de auditoria por regra, um resumo de validação de contrato antes da entrega (dedupe antes/depois, unicidade, regressões de não nulos e de tipos) e uma prévia limitada; só grava o dataset limpo quando `outputPath` é dado, e nunca sobrescreve a origem.
-- **Ferramenta `data_verify`** — regras declarativas de verificação: `not-null`, `unique`, `range`, `regex`, `enum`, `cross-column` (p. ex. `startDate < endDate`), `freshness` (coluna de data dentro de N dias de uma data de referência). pass/fail por regra com evidência limitada de linhas falhas; uma falha global é um resultado normal `passed: false`, não um erro de ferramenta.
-- **Ferramenta `data_report`** — lê relatórios persistidos do domínio de armazenamento `data_quality`: pela `reportKey` exata (validação segura de caminho; chaves ausentes falham alto) ou por `kind` (listagem cronológica). `format: html` renderiza um relatório de perfil/limpeza como documento HTML offline autocontido (CSS/JS inline, sem pedidos externos) com o scorecard DAMA de seis dimensões e as tabelas de resumo.
-- **Relatórios duráveis** — cada execução de perfil/limpeza/verificação/citações persiste no domínio de armazenamento `data_quality` (backend JSON), com chave de timestamp mais impressão digital do caminho do dataset; a chave volta como `reportKey` nos resultados. Relatórios de limpeza também persistem a prévia limitada e o resumo de contrato, então todo resultado visível ao modelo é reconstruível a partir da sua `reportKey`; cada limpeza persiste ainda um relatório de perfil `clean-diff` antes/depois.
-- **Eventos de sessão** — em hosts que os suportam com segurança, as execuções acrescentam eventos `data-quality/profile` / `data-quality/clean` / `data-quality/verify` (com a marca `ignorable` onde é admitida). Na linha publicada `0.1.7-rc.2` (como nas linhas rc anteriores) o append é omitido por design — o relatório do domínio de armazenamento é sempre a cópia durável (ver «Limitações conhecidas»).
+- **Serviço `ctx.dataQuality`** — um serviço Cordis que outros plugins podem consumir opcionalmente (`inject = ['dataQuality']`). Implementa o contrato congelado `verifyCitations(request)` e o companheiro `verifyCitationsIn(workspace, request, options?)`, que resolve pelo workspace (números/strings citados num documento são comparados com um snapshot do dataset, com comparação numérica por tolerância relativa e estados `verified` / `mismatch` / `not-found` / `unverifiable`). Também expõe as operações de profile/clean/verify por trás das ferramentas, `getReport` / `listReports` (filtrar/ordenar/paginar), `renderReportHtml` / `exportReportHtml` e `compareReports`.
+- **Ferramenta `data_profile`** — contagens de linhas/colunas, tipos de coluna inferidos, taxas de ausentes, contagens de únicos, distribuições numéricas (incluindo `sum` e o `stddev` populacional), outliers IQR, resumos de intervalo/formato de datas, resumos de comprimento/espaços em branco de strings, suspeitas de sentinelas de valores ausentes, identidade da origem codificada em hex e deteção de linhas duplicadas por hash sha256 do conteúdo de toda a tabela. Inclui um scorecard DAMA determinista de seis dimensões (completeness, uniqueness, validity, consistency, timeliness, accuracy); accuracy fica undetermined sem schema declarado e nunca é inventada. Passe `industryPreset`, um `schema` inline ou um contrato de tabela `schemaPath` para tornar a accuracy determinável; a accuracy passa então a pontuar as verificações do schema (presença, tipo, nullable, único, intervalo, padrão, enum) em vez de só a concordância de tipos de coluna. Amostragem sistemática determinista opcional.
+- **Ferramenta `data_clean`** — regras declarativas de limpeza em ordem: `dedupe`, `fill-missing`, `coerce-type`, `normalize-unit`, `trim`, `map-values` (booleanos são convertidos em booleanos reais e os logs contam apenas células que realmente mudam). Devolve um log de auditoria por regra, um resumo de contrato antes da entrega e uma prévia limitada; só grava quando `outputPath` é dado, nunca sobrescreve a origem, suporta `ifExists: "fail"|"overwrite"` e relata `replaced`. A saída limpa pode ser `.csv`/`.tsv`/`.json`/`.jsonl`, opcionalmente `.gz`; saída Office é rejeitada.
+- **Ferramenta `data_verify`** — regras declarativas de linha (`not-null`, `unique`, `range`, `regex`, `enum`, `cross-column`, `freshness`), verificações opcionais de schema de tabela (`schema` ou `schemaPath`; as regras podem ser omitidas para um gate só de schema) e expectativas de métricas sobre `rowCount`, `columnCount`, `columnSum`, `columnMean`, `uniqueCount`, `nullCount`, `missingRate`, `duplicateRate`, `distinctCount` e `schemaConformance`. As expectativas aceitam igualdade com tolerância relativa ou limiares `<=`/`>=`/`<`/`>`; uma regra/gate que falha é um resultado normal `passed: false`, nunca um erro de ferramenta.
+- **Ferramenta `data_report`** — lê relatórios persistidos de volta: pela `reportKey` exata, ou por `kind` com filtros `workspace`/`dataset`/`since`, ordenação e paginação `limit`/`offset`. A renderização HTML offline cobre relatórios profile, clean, verify e citations; dê `outputPath` para gravar um arquivo atômico no workspace e devolver `htmlPath`/`htmlBytes` em vez de colocar o documento no contexto do modelo.
+- **Relatórios duráveis e rastreáveis** — cada execução de profile/clean/verify/citation persiste no domínio de armazenamento `data_quality` com `workspace`, `sourceSha256`/`sourceBytes`, `schemaVersion` (todos os tipos de relatório), `schemaSha256` quando relevante e um `sequence` por provider; a chave do relatório incorpora a identidade de workspace/origem/sequência, então colisões no mesmo milissegundo e entre múltiplos workspaces deixam de sobrescrever relatórios. Relatórios de limpeza também persistem a prévia limitada e o resumo de contrato; cada limpeza persiste adicionalmente um relatório `clean-diff` de perfil antes/depois. A retenção opcional `maxReportsPerKind` mantém os N mais recentes por tipo.
+- **Amplitude de entrada e integração opcional com o host** — datasets de texto gzip e saída; workbooks do Office (`.xls`/`.xlsx`/`.ods`) pela ponte opcional `ctx.officeKit` (xlsx→csv, `sheet` opcional). Os caminhos do workspace seguem `ctx.workingDirectory`; as gravações passam pelo provider opcional `ctx.fs` com a sandbox policy da sessão e um fallback atômico. Um comando `/data-quality` (list/latest/show/html/diff) e o skill `data-quality-workflow` montam apenas quando `ctx.commands` / `ctx.skills` existem. O bundle opcional de Web client registra quatro cartões `tool.call.toolview` indexados pelo nome da ferramenta, usando `presentationMeta` durável.
+- **Eventos de sessão** — em hosts que os suportam com segurança, as execuções acrescentam eventos `data-quality/profile` / `data-quality/clean` / `data-quality/verify` (com a marca `ignorable` onde é admitida). Na linha publicada `0.3.0-rc.3`, um plugin externo ainda não consegue marcar com segurança eventos de sessão desconhecidos como ignoráveis, por isso o append é omitido por design — o relatório do domínio de armazenamento é sempre a cópia durável (ver «Limitações conhecidas»).
 
 ```text
 holdings.csv ──data_profile──▶ relatório ──data_clean──▶ outputPath
@@ -113,11 +110,11 @@ holdings.csv ──data_profile──▶ relatório ──data_clean──▶ ou
 
 ### Ferramentas e superfícies
 
-#### `data_profile({ path, sample?, industryPreset? })`
+#### `data_profile({ path, sample?, industryPreset?, schema?, schemaPath?, sheet? })`
 
-Faz o perfil de um dataset do workspace. `path` é relativo ao workspace (`.csv`/`.tsv`/`.json`/`.jsonl`; JSON deve ser um array de objetos planos). `sample` toma cada `ceil(N/sample)`-ésima linha para os cartões de coluna (determinista; as contagens de linhas continuam exatas). `industryPreset` (`retail`/`saas`/`fund`/`real-estate`/`e-commerce`/`healthcare`/`logistics`/`manufacturing`/`energy`) injeta as colunas esperadas dessa indústria para que a dimensão `accuracy` do scorecard fique determinável; ids desconhecidos falham alto. Devolve o relatório estruturado — taxa de duplicados, índices limitados de linhas duplicadas, distribuições numéricas `count`/`distinct`, `encoding` do arquivo (BOM UTF-8/validade, ou uma origem GBK/GB18030 já transcodificada) e o scorecard DAMA ponderado de seis dimensões — e renderiza um resumo legível por coluna mais o scorecard.
+Faz o perfil de um dataset do workspace. `path` é relativo ao workspace (`.csv`/`.tsv`/`.json`/`.jsonl` e suas variantes `.gz`, além de `.xlsx`/`.xls`/`.ods` pela `officeKit` opcional; JSON deve ser um array de objetos planos; `sheet` seleciona uma planilha Office). `sample` toma cada `ceil(N/sample)`-ésima linha para os cartões de coluna (determinista; as contagens de linhas continuam exatas). `industryPreset` (`retail`/`saas`/`fund`/`real-estate`/`e-commerce`/`healthcare`/`logistics`/`manufacturing`/`energy`) injeta as colunas esperadas dessa indústria; um `schema` inline ou um contrato JSON `schemaPath` no workspace dá um contrato mais forte e explícito (são mutuamente exclusivos com `industryPreset` e entre si). Presets desconhecidos, schemas malformados e regex inseguras falham ruidosamente. Devolve o relatório estruturado — contagens de linhas/colunas, taxa de duplicados e índices limitados de linhas duplicadas, distribuições numéricas (agora incluindo `sum`/`stddev`), intervalos e contagens de formato de datas, comprimento/espaços em branco de strings, suspeitas de sentinelas de valores ausentes, `encoding` do arquivo, hash do workspace/origem, identidade do schema e o scorecard DAMA ponderado de seis dimensões — e renderiza um resumo legível por coluna mais o scorecard.
 
-#### `data_clean({ path, rules, outputPath?, dryRun? })`
+#### `data_clean({ path, rules, outputPath?, dryRun?, sheet?, ifExists? })`
 
 Aplica `rules` na ordem do array; cada regra vê a saída da anterior. Referência de regras:
 
@@ -130,13 +127,19 @@ Aplica `rules` na ordem do array; cada regra vê a saída da anterior. Referênc
 | `trim` | `columns?` | Apara espaços de células de texto (todas as colunas se omitido). |
 | `map-values` | `column`, `map`, `else?` | Mapeamento por correspondência exata; valores não mapeados ficam (`keep`, padrão) ou viram `missing`. |
 
-O arquivo de origem **nunca** é sobrescrito. Com `outputPath` o dataset limpo é gravado ali (confinado ao workspace, formato pela extensão); sem ele a execução é só prévia. Com `dryRun: true` nenhum arquivo é gravado e nada é persistido — o resultado devolve o plano de limpeza por coluna e o `contract`/`diffPreview` esperados. O resultado também carrega um resumo de `contract` antes da entrega (linhas antes/depois do dedupe, unicidade sobre a chave de dedupe ou as linhas completas, regressão de não nulos nas colunas `fill-missing`, regressão de tipos nas colunas `coerce-type`, e o traço de decisão por coluna), e um relatório de perfil `clean-diff` antes/depois é persistido no domínio de armazenamento.
+O mapa de unidades é um objeto simples de sufixo para multiplicador — o exemplo do fixture:
 
-#### `data_report({ key?, kind?, format? })`
+```json
+{"万": 10000, "亿": 100000000}
+```
 
-Lê relatórios persistidos do domínio de armazenamento. Passe `key` (a `reportKey` exata devolvida por uma execução anterior) para obter um relatório, ou `kind` (`profile`/`clean`/`clean-diff`/`verify`/`citations`) para listar cronologicamente todos os relatórios desse tipo; exige-se exatamente um de `key`/`kind`. Chaves malformadas ou ausentes falham alto. `format: html` (com `key`) renderiza o relatório como documento HTML offline autocontido: CSS/JS inline, sem pedidos externos, o scorecard DAMA de seis dimensões e as tabelas de resumo de perfil/limpeza (apenas relatórios profile/clean).
+O arquivo de origem **nunca** é sobrescrito. Com `outputPath` o dataset limpo é gravado ali (confinado ao workspace, formato pela extensão, opcionalmente `.gz`; saída Office é rejeitada); sem ele a execução é só prévia. Saídas existentes só falham com `ifExists: "fail"`; o padrão é uma sobrescrita atômica e o resultado relata `replaced`. Com `dryRun: true` nenhum arquivo é gravado e nada é persistido — o resultado devolve o plano de limpeza por coluna e o `contract`/`diffPreview` esperados. O resultado também carrega um resumo de `contract` antes da entrega, hashes de origem/saída, e um relatório de perfil `clean-diff` antes/depois persistido no domínio de armazenamento. A conversão de booleano produz booleanos reais, e contagens por regra incluem apenas células que realmente mudaram.
 
-#### `data_verify({ path, rules, expectations? })`
+#### `data_report({ key?, kind?, format?, workspace?, dataset?, since?, limit?, offset?, order?, includeReports?, outputPath? })`
+
+Lê relatórios persistidos do domínio de armazenamento. Passe `key` (a `reportKey` exata devolvida por uma execução anterior) para obter um relatório, ou `kind` (`profile`/`clean`/`clean-diff`/`verify`/`citations`) para listar relatórios; exige-se exatamente um de `key`/`kind`. As listagens aceitam filtros de workspace/dataset, um `since` ISO, `order` (`asc`/`desc`) e `limit`/`offset`; chaves/consultas malformadas falham ruidosamente. `format: html` (com `key`) renderiza relatórios profile, clean, verify ou citations como documentos HTML offline autocontidos — CSS/JS inline, sem pedidos externos, scorecards, tabelas de evidência e verificações de schema. Com `outputPath`, o HTML é gravado atomicamente no workspace e devolvido como `htmlPath`/`htmlBytes`; sem ele, o documento é devolvido inline. A comparação de schema/share entre relatórios usa `ctx.dataQuality.compareReports` e `/data-quality diff`.
+
+#### `data_verify({ path, rules?, expectations?, schema?, schemaPath?, sheet? })`
 
 Avalia regras de verificação. Referência de regras:
 
@@ -145,12 +148,12 @@ Avalia regras de verificação. Referência de regras:
 | `not-null` | `column` | Falham células ausentes (null/vazio/só espaços). |
 | `unique` | `columns` | Falha cada linha cuja combinação-chave se repete (ausentes participam). |
 | `range` | `column`, `min?`, `max?` | Falham células ausentes/não parseáveis e valores fora dos limites inclusivos (pelo menos um limite é obrigatório). |
-| `regex` | `column`, `pattern`, `flags?` | Falham células ausentes ou que não correspondem (regex JS completa). |
+| `regex` | `column`, `pattern`, `flags?` | Falham células ausentes ou que não correspondem (regex JS limitada; quantificadores aninhados inseguros são rejeitados). |
 | `enum` | `column`, `values` | Falham células cujo texto aparado não está na lista. |
 | `cross-column` | `left`, `op`, `rightColumn?`, `value?` | Compara por linha: numérico se ambos os lados parseiam, datas como épocas, strings só para `==`/`!=` (exatamente um de `rightColumn`/`value`). |
 | `freshness` | `column`, `maxAgeDays`, `asOf?` | Falham datas mais antigas que `maxAgeDays` antes de `asOf` (padrão: agora); não parseável/ausente falha. |
 
-`expectations` reconcilia métricas deterministas com valores esperados: `rowCount`, `columnSum`, `columnMean`, `uniqueCount`, `nullCount` (cada um com `column` exceto `rowCount`, mais `expected` e uma `tolerance` relativa opcional em [0, 1]). Cada expectativa produz `passed` mais `actual`/`expected`/`tolerance`; uma discrepância é um veredicto normal `passed: false`, nunca um erro de ferramenta. Métricas inválidas, colunas ausentes e tolerâncias fora de faixa falham alto.
+`expectations` reconcilia métricas deterministas com valores esperados: `rowCount`, `columnCount`, `columnSum`, `columnMean`, `uniqueCount`, `nullCount`, `missingRate`, `duplicateRate`, `distinctCount` e `schemaConformance` (cada um com `column` exceto onde não há coluna, mais `expected` e `tolerance` relativa opcional em [0, 1] ou um comparador `<=`/`>=`/`<`/`>`). Cada expectativa produz `passed` mais `actual`/`expected`/`tolerance`; uma discrepância é um veredicto normal `passed: false`, nunca um erro de ferramenta. `tolerance` aplica-se apenas à igualdade; métricas inválidas, colunas ausentes e tolerâncias fora de faixa falham ruidosamente. Um contrato `schema`/`schemaPath` é verificado por linha e reportado com evidência por verificação; as regras podem ser omitidas quando um schema é fornecido.
 
 Uma célula ausente faz falhar toda regra que a lê. A evidência é limitada a `evidenceRowLimit` linhas falhas por regra.
 
@@ -167,11 +170,15 @@ const result = await ctx.dataQuality.verifyCitations({
 // result.results[i] = { id, status: 'verified' | 'mismatch' | 'not-found' | 'unverifiable', actual?, note? }
 ```
 
-Os localizadores percorrem o documento do dataset: CSV/TSV carregam como `{ columns, rows }` (por isso `rows[3].nav` resolve), JSON é o valor parseado, JSONL o array de linhas parseadas. Números comparam com tolerância relativa (`|a-b| <= tolerance * max(|a|, |b|)`); uma célula de texto CSV que parseia numericamente compara como número; strings comparam exatas; pares de tipos incomparáveis são `unverifiable`. O serviço também expõe `profileDataset` / `cleanDataset` / `verifyDataset` (as mesmas operações que as ferramentas chamam).
+Os localizadores percorrem o documento do dataset: CSV/TSV carregam como `{ columns, rows }` (por isso `rows[3].nav` resolve), JSON é o valor parseado, JSONL o array de linhas parseadas. Números comparam com tolerância relativa (`|a-b| <= tolerance * max(|a|, |b|)`); uma célula de texto CSV que parseia numericamente compara como número; strings comparam exatas; pares de tipos incomparáveis são `unverifiable`. `verifyCitationsIn(workspace, request, { sheet? })` resolve contra um workspace explícito em vez do `workspaceRoot` do serviço. O serviço também expõe as operações profile/clean/verify (as mesmas implementações que as ferramentas chamam), `listReports`/`getReport`, `renderReportHtml`/`exportReportHtml` e `compareReports`.
 
 ### Exemplos
 
-São os pontos de entrada reais; instale e chame um.
+![dsh-data-quality: mockup ilustrativo (saída real renderizada) de terminal](https://raw.githubusercontent.com/PerryLink/dsh-data-quality/main/docs/assets/dsh-data-quality-demo.gif)
+
+*Mockup ilustrativo: quadros animados renderizados a partir da saída real do comando neste repositório (não é uma captura de tela).*
+
+São os pontos de entrada reais do plugin; instale uma vez e chame um deles.
 
 **Exemplo detalhado** — comando `data_profile`, entrada:
 
@@ -213,7 +220,7 @@ isError=true; error.message=rule 0: unknown column "nope" (columns: fund_code, f
   <img src="https://raw.githubusercontent.com/PerryLink/dsh-data-quality/main/docs/assets/dsh-data-quality-evidence-en-light.webp" width="100%" alt="Scorecard DAMA de seis dimensões do dsh-data-quality: completeness 96.7%, uniqueness 90.0%, validity 91.4%, consistency 87.9%, timeliness 100.0%; accuracy indeterminada">
 </picture>
 
-Medido sobre o fixture do próprio repo, `fixtures/dirty-fund-holdings.csv` (10 linhas x 6 colunas): completeness 96.7% · uniqueness 90.0% · validity 91.4% · consistency 87.9% · timeliness 100.0%, total ponderado 93.2%; a sexta dimensão, accuracy, é reportada como undetermined sem schema declarado (só fica determinável com um `industryPreset`). Não é um benchmark de exatidão: é uma leitura determinista e recalculável sobre os mesmos dados sujos. Os dados vêm da execução medida registrada em `docs/assets/dsh-data-quality-evidence.png` (o motor do próprio repo sobre o seu próprio fixture, generatedAt 2026-10-09 UTC) e podem ser reproduzidos com `node scripts/loader-runner.mjs` (sem chave de API).
+Medido sobre o fixture do próprio repo, `fixtures/dirty-fund-holdings.csv` (10 linhas x 6 colunas): completeness 96.7% · uniqueness 90.0% · validity 91.4% · consistency 87.9% · timeliness 100.0%, total ponderado 93.2%; a sexta dimensão, accuracy, é reportada como undetermined sem schema declarado (fica determinável com um `industryPreset` ou um schema de tabela inline/em arquivo). Não é um benchmark de exatidão: é uma leitura determinista e recalculável sobre os mesmos dados sujos. Os dados vêm da execução medida registrada em `docs/assets/dsh-data-quality-evidence.png` (o motor do próprio repo sobre o seu próprio fixture, generatedAt 2026-10-09 UTC) e podem ser reproduzidos com `node scripts/loader-runner.mjs` (sem chave de API).
 
 ## Configuração
 
@@ -227,12 +234,12 @@ Chaves mais usadas:
 | `maxRows` | `200000` | Teto rígido de linhas por carga; entradas maiores são rejeitadas ruidosamente (use o parâmetro `sample` da ferramenta). |
 | `maxFileSizeMB` | `64` | Teto rígido de tamanho de arquivo em MiB por carga. |
 | `evidenceRowLimit` | `20` | Teto de linhas de evidência (verify) e de prévia (clean) num resultado. |
-| `allowedExtensions` | `['.csv', '.tsv', '.json', '.jsonl']` | Extensões aceitas como datasets. |
+| `allowedExtensions` | `['.csv', '.tsv', '.json', '.jsonl', '.csv.gz', '.tsv.gz', '.json.gz', '.jsonl.gz', '.xlsx', '.xls', '.ods']` | Extensões aceitas como datasets; `.gz` é descomprimido e formatos Office exigem a ponte opcional `officeKit`. |
 | `workspaceRoot` | `""` | Raiz absoluta para chamadas de nível de SERVIÇO (p. ex. `verifyCitations`) sem workspace de sessão; vazio = diretório de arranque do processo do harness. As ferramentas usam sempre o cwd do workspace da sessão. |
 | `storeReports` | `true` | Persistir os relatórios no domínio de armazenamento `data_quality` e devolver `reportKey`. |
 
 <details>
-<summary>Tabela de configuração completa (9 chaves)</summary>
+<summary>Tabela de configuração completa (11 chaves)</summary>
 
 | Chave | Padrão | Descrição |
 |---|---|---|
@@ -241,10 +248,12 @@ Chaves mais usadas:
 | `maxFileSizeMB` | `64` | Teto rígido de tamanho de arquivo em MiB por carga. |
 | `defaultTolerance` | `1e-9` | Tolerância relativa padrão para comparação numérica de citações quando a citação omite `tolerance`. |
 | `evidenceRowLimit` | `20` | Teto de linhas de evidência (verify) e de prévia (clean) num resultado. |
-| `allowedExtensions` | `['.csv', '.tsv', '.json', '.jsonl']` | Extensões aceitas como datasets. |
+| `allowedExtensions` | `['.csv', '.tsv', '.json', '.jsonl', '.csv.gz', '.tsv.gz', '.json.gz', '.jsonl.gz', '.xlsx', '.xls', '.ods']` | Extensões aceitas como datasets; `.gz` é descomprimido e formatos Office exigem a ponte opcional `officeKit`. |
 | `workspaceRoot` | `""` | Raiz absoluta para chamadas de nível de SERVIÇO (p. ex. `verifyCitations`) sem workspace de sessão; vazio = diretório de arranque do processo do harness. As ferramentas usam sempre o cwd do workspace da sessão. |
 | `storeReports` | `true` | Persistir os relatórios no domínio de armazenamento `data_quality` e devolver `reportKey`. |
 | `scorecardWeights` | tudo 1 (igual) | Pesos por dimensão (completeness/uniqueness/validity/consistency/timeliness/accuracy) para o total ponderado do scorecard; cada peso deve ser um número não negativo. |
+| `maxReportsPerKind` | `0` | Manter no máximo este número de relatórios persistidos por tipo (os mais antigos são removidos primeiro); `0` desativa a retenção. |
+| `timelinessMaxAgeDays` | `0` | Células de data mais antigas que este número de dias contam como fora de prazo no scorecard; `0` sinaliza apenas células com data futura. |
 
 </details>
 
@@ -267,7 +276,7 @@ Exemplo de sobreposição no patch do perfil:
 <details>
 <summary>Onde ficam os dados? Podem sair da máquina?</summary>
 
-Lê arquivos de dataset do workspace (apenas extensões permitidas) e grava exatamente duas coisas: o arquivo de saída do `data_clean` quando um `outputPath` explícito é dado (confinado ao workspace, nunca a entrada) e relatórios no domínio de armazenamento `data_quality` sob o diretório de dados do harness. **Sem rede, sem credenciais, sem processos externos** — todo o parsing e a estatística são TypeScript em processo. Os relatórios podem conter valores de célula de amostra dos seus datasets (limitados por `evidenceRowLimit` e pelo truncamento de exibição); o log de sessão registra argumentos e resultados de ferramentas como de costume.
+Lê arquivos de dataset do workspace (apenas extensões permitidas) e grava: o arquivo de saída do `data_clean` e o HTML de relatório opcional quando caminhos de saída explícitos são fornecidos (confinados ao workspace; o arquivo de entrada nunca é sobrescrito), e relatórios no domínio de armazenamento `data_quality` sob o diretório de dados do harness. **Sem rede e sem credenciais**; todo o parsing e a estatística são TypeScript em processo. Os workbooks do Office são convertidos pela integração opcional OfficeKit do host quando ela está montada, portanto o motor de conversão faz parte desse serviço do host. Os relatórios podem conter valores de célula de amostra dos seus datasets (limitados por `evidenceRowLimit` e pelo truncamento de exibição); o log de sessão registra argumentos e resultados de ferramentas como de costume. Os cartões opcionais do Web client leem apenas `tool/result.meta` e não realizam I/O no host.
 
 </details>
 
@@ -281,7 +290,7 @@ O plugin injeta de forma dura `tools` e `storageDomain`: os perfis oficiais (web
 <details>
 <summary>Concorre com outros plugins por chaves de serviço, nomes de ferramenta ou slots?</summary>
 
-Não. Não registra nenhum listener waterfall, publica uma única chave de serviço com espaço de nomes (`dataQuality`), nomeia as quatro ferramentas com o prefixo `data_`, não registra slots de cliente nem prefixos `webServer`, e não muta globais; o patch do bundle apenas faz `insert` da sua própria linha. A argumentação ponto a ponto está em «Interoperabilidade com outros plugins DSH».
+Não. Não registra nenhum listener waterfall, publica uma única chave de serviço com espaço de nomes (`dataQuality`), nomeia as quatro ferramentas com o prefixo `data_`, e não registra prefixo `webServer` nem global; o patch do bundle apenas faz `insert` da sua própria linha. O Web client opcional adiciona quatro entradas `tool.call.toolview` indexadas pelos nomes das suas ferramentas e um namespace de locale `data-quality`; perfis só de host simplesmente não o carregam. A argumentação ponto a ponto está em «Interoperabilidade com outros plugins DSH».
 
 </details>
 
@@ -301,23 +310,27 @@ Não — o modelo não faz aritmética aqui. Contagens de linhas, taxas de ausen
 
 ## Limites de segurança
 
-- **Confinamento de caminho** — caminhos de dataset e de saída devem resolver dentro do workspace da sessão (`verifyCitations` usa `workspaceRoot`); escapes `..` e caminhos absolutos fora da raiz são rejeitados, ambos os lados são normalizados antes da comparação (seguro com barras do Windows) e a raiz e o destino passam por uma nova verificação com `realpath`, de modo que um link simbólico plantado não consegue ler nem gravar fora do workspace.
+- **Confinamento de caminho** — caminhos de dataset, schema e de saída devem resolver dentro do workspace da sessão (`verifyCitations` usa `workspaceRoot`, `verifyCitationsIn` um workspace explícito); escapes `..` e caminhos absolutos fora da raiz são rejeitados, ambos os lados são normalizados antes da comparação (seguro com barras do Windows) e a raiz e o destino passam por uma nova verificação com `realpath`, de modo que um link simbólico plantado não consegue ler nem gravar fora do workspace.
 - **Neutralização de fórmulas** — ao gravar CSV/TSV, o `data_clean` prefixa `'` às células de texto (incluindo cabeçalhos) que começam por `=`, `+`, `-`, `@`, tabulação, CR ou LF para que o Excel/WPS não as avalie (CWE-1236); números, booleanos e texto numérico simples como `-1.5` ficam inalterados.
 - **Trabalho limitado** — as guardas `maxRows` / `maxFileSizeMB` rejeitam entradas sobredimensionadas ruidosamente; sinais de aborto cancelam cargas longas a meio caminho.
-- **Sem sobrescrita** — o `data_clean` recusa um `outputPath` igual ao caminho de entrada.
+- **Sem sobrescrita da entrada / saída atômica** — o `data_clean` recusa um `outputPath` igual ao caminho de entrada. Outros arquivos de saída existentes são substituídos atomicamente por padrão apenas quando o chamador passa um caminho de saída explícito; `ifExists: "fail"` recusa em vez disso. As gravações passam pelo provider opcional `ctx.fs` com a sandbox policy resolvida da sessão (sessões somente leitura são recusadas), despacham o gate `fs/write-intent` do host antes de gravar, emitem `fs/observed` após o sucesso ou usam um fallback local de arquivo temporário + rename; ficam confinadas ao workspace.
+- **Regex limitada** — padrões fornecidos pelo usuário em regras/schema têm comprimento limitado e quantificadores aninhados como `(a+)+$` são rejeitados antes da avaliação.
 - **Cálculo determinista** — mesma entrada, mesma saída; o único relógio é o injetado para os padrões de `freshness` e os timestamps de relatório.
 - **Registar é um effect** — o registo de ferramentas e o fecho do domínio de armazenamento são effects do Cordis, removidos ao parar/recarregar a quente.
 
 ## Permissões e dados
 
-- **Lê** arquivos de dataset do workspace (apenas extensões permitidas).
-- **Grava** apenas: o arquivo de saída do `data_clean` (`outputPath` explícito, confinado ao workspace, nunca a entrada) e relatórios no domínio de armazenamento `data_quality` sob o diretório de dados do harness.
-- **Sem rede, sem credenciais, sem processos externos** — todo o parsing e a estatística são TypeScript em processo.
+- **Lê** arquivos de dataset do workspace (apenas extensões permitidas), além de alvos explícitos de schema/exportação HTML no workspace.
+- **Grava** apenas: o arquivo de saída do `data_clean` e o arquivo HTML opcional do `data_report` (`outputPath` explícito, confinado ao workspace, nunca a entrada), mais relatórios no domínio de armazenamento `data_quality` sob o diretório de dados do harness.
+- **Sem rede, sem credenciais** — todo o parsing e a estatística são TypeScript em processo. A conversão Office é delegada à `officeKit` opcional do host; sem ela, as extensões Office são rejeitadas.
 - Os relatórios podem conter valores de célula de amostra dos seus datasets (limitados por `evidenceRowLimit` e pelo truncamento de exibição); o log de sessão registra argumentos e resultados de ferramentas como de costume.
 
 ## Limitações conhecidas
 
-- **Os eventos de sessão são adaptativos.** A linha publicada `0.1.7-rc.2` (como as linhas rc anteriores) não tem superfície de registo de eventos de sessão para plugins e o seu `Session.append` não consegue marcar `ignorable`, então acrescentar um tipo `data-quality/*` desconhecido tornaria o log de sessão ilegível ao restaurar. Por isso o plugin só acrescenta quando o host conhece o vocabulário ou suporta a flag `ignorable`; na linha publicada o relatório do domínio de armazenamento é o registo durável.
+- **Os eventos de sessão são adaptativos.** Na linha publicada `0.3.0-rc.3`, um plugin externo ainda não consegue registrar um novo vocabulário de eventos de sessão nem marcar com `ignorable` eventos desconhecidos, então acrescentar `data-quality/*` arriscaria uma restauração ilegível. Por isso o plugin só acrescenta quando o host conhece o vocabulário ou suporta a flag segura `ignorable`; na linha atual, o relatório do domínio de armazenamento é o registro durável.
+- **Execução apenas local.** As quatro ferramentas leem/escrevem o workspace e o sistema de arquivos do host; uma sessão configurada para um host de execução não local não é suportada nesta versão.
+- **Integrações opcionais degradam claramente.** Sem `ctx.officeKit`, as entradas Office falham com `OFFICE_UNAVAILABLE`; sem `ctx.workingDirectory`, `ctx.fs`, `ctx.sandboxPolicy`, `ctx.commands` ou `ctx.skills`, a funcionalidade correspondente é omitida, o cwd imutável da sessão é usado, ou o gravador local de fallback é usado. Os cartões Web são uma projeção resumida; a evidência completa permanece no texto da ferramenta e no HTML offline.
+- **A fidelidade do Office** segue a conversão OfficeKit/LibreOffice instalada (semântica de fórmulas/sistema de datas/planilhas ocultas). O plugin valida e faz o perfil do CSV que a ponte devolve.
 - **Dialeto CSV** — vírgula/tab com aspas RFC-4180, linha de cabeçalho obrigatória, linhas em branco ignoradas; sem autodeteção de delimitador nem linhas de comentário; uma aspa não fechada no fim do arquivo falha ruidosamente; a gravação aplica a neutralização de fórmulas acima.
 - **Codificação** — só UTF-8 (BOM opcional) e GBK/GB18030 são aceitos; GBK é transcodificado para UTF-8 e reportado como `encoding.sourceEncoding: "gbk"`; UTF-16, Big5 e outras codificações falham ruidosamente em vez de gravar caracteres de substituição U+FFFD na saída.
 - **O parsing de tipos é estrito** — números sem separadores de milhares; datas são `YYYY-MM-DD` / `YYYY/MM/DD` / datetimes estilo ISO (UTC); booleanos são `true/false/yes/no/1/0`. Tudo o resto faz perfil como `string`/`mixed` — limpe com `coerce-type` se for intencional.
@@ -333,10 +346,10 @@ Este plugin **não interfere** com outros plugins:
 - **Sem contenção de listeners.** Não registra nenhum listener waterfall (nem `agent/pre-step` nem `tools/post-execute`), por isso não pode esfomear nem curto-circuitar a cadeia de outro plugin.
 - **Chave de serviço com espaço de nomes.** Publica exatamente uma chave de serviço, `dataQuality`, e não ocupa nenhuma chave embutida ou de terceiros; os consumidores declaram a dependência com `inject = ['dataQuality']`.
 - **Sem colisão de nomes de ferramenta.** Os quatro nomes `data_profile` / `data_clean` / `data_verify` / `data_report` levam o prefixo `data_` e não tomam nenhum nome nu de ferramenta embutida ou de outro plugin.
-- **Sem colisão de slot nem de rota HTTP.** É um plugin só de host (sem metade de navegador): não registra slots de cliente nem prefixos `webServer`.
+- **Sem colisão de rota HTTP; chaves de UI opcionais têm namespace.** O Web client opcional registra quatro chaves `tool.call.toolview` (`data_profile`/`data_clean`/`data_verify`/`data_report`) e nenhum prefixo `webServer`; composições só de host não carregam metade cliente.
 - **Sem colisão de camada de patch.** O patch do bundle apenas faz `insert` da sua própria linha; nunca sobrescreve o `config` de uma linha embutida.
 - **Isolamento do domínio de armazenamento.** Grava apenas o seu próprio domínio `data_quality` (backend JSON) e não toca no de outros plugins.
-- **Sem mutação global.** Não altera protótipos, não reescreve `process.env`, não substitui o dispatcher global de fetch; sem pedidos de rede, sem processos externos.
+- **Sem mutação global.** Não altera protótipos, não reescreve `process.env`, não substitui o dispatcher global de fetch; sem pedidos de rede e sem subprocessos próprios do plugin (a conversão Office opcional corre pelo serviço OfficeKit do host).
 
 Evidência estática: o emblema histórico de verificação do `dsh-plugin-doctor` neste repositório ([relatório](https://github.com/PerryLink/dsh-plugin-doctor#verified-徽章)).
 
@@ -344,10 +357,10 @@ Evidência estática: o emblema histórico de verificação do `dsh-plugin-docto
 
 | Superfície | Estado |
 |---|---|
-| Harness | Atual `engines.dsh >=0.2.2-0 <0.4.0-0`; as faixas peer de DSH cobrem `0.1.x`, `0.2.x` e `0.3.x` (`0.4` é rejeitado pelo limite superior; faixas exatas em `docs/compatibility.md`); DeepSeek Harness `dsh-v0.3.0-rc.1` (adaptado em 2026-11-18): o intervalo de peers admite a linha alpha.2; aí o terceiro parâmetro de `Session.append` existe apenas para tipos de superfície e é um `SurfaceIntent`, por isso a porta de auditoria continua a omitir e o relatório do domínio de armazenamento continua a ser a cópia durável. Verificado em 2026-12-12 (três réguas de typecheck + suite completa verde). |
+| Harness | Atual `engines.dsh >=0.2.2-0 <0.4.0-0`; as faixas peer de DSH cobrem `0.1.x`, `0.2.x` e `0.3.x` (`0.4` é rejeitado pelo limite superior; faixas exatas em `docs/compatibility.md`); verificado no DeepSeek Harness `dsh-v0.3.0-rc.3` (2026-12-16): três réguas de typecheck, suite completa de testes, build e verificação de artefatos passam. Nesta linha, um plugin externo ainda não consegue marcar com segurança eventos de sessão desconhecidos como ignoráveis, então a porta adaptativa de append continua a omitir e o relatório do domínio de armazenamento continua a ser a cópia durável. |
 | Node | `^24.22.3 \|\| >=26.13.1` |
 | Gestor de pacotes | `pnpm@11.7.0` |
-| Plataforma | Windows / macOS / Linux (plugin só de host) |
+| Plataforma | Windows / macOS / Linux (plugin de host; cartões opcionais de Web client em perfis Web) |
 | Modelo | Modelos de texto totalmente suportados; sem capacidade extra de modelo |
 
 ## Ecossistema e qualidade
@@ -372,12 +385,12 @@ node scripts/check-readme-sync.mjs                               # consistência
 pnpm pack
 ```
 
-- Os testes correm vitest contra os `Context`/`Session`/`ToolRuntime`/domínio de armazenamento REAIS (sem mocks de serviços escritos à mão) mais specs de motor puros; cada regra de limpeza/verificação tem casos positivos e negativos, e `verifyCitations` cobre os quatro estados.
+- Os testes usam vitest: os fluxos de integração rodam sobre os serviços reais `Context`/`Session`/`ToolRuntime`/domínio de armazenamento, com specs de motor puras e pequenos substitutos para a ponte opcional OfficeKit e o gravador de fallback local; cada regra de limpeza/verificação tem casos positivos e negativos e `verifyCitations` cobre os quatro estados.
 - `scripts/loader-runner.mjs` arranca a composição real do Loader e executa a cadeia perfil → limpeza → verificação contra `fixtures/` sem chave de API.
 - Release: `node scripts/release.mjs <x.y.z>` (nunca faz push; a tag dispara `release.yml`).
 - As imagens do README são geradas programaticamente por [`scripts/gen-readme-assets.py`](scripts/gen-readme-assets.py) (Python + Pillow): heroes webp claro/escuro (o radar DAMA de seis eixos), um SVG de estrutura escrito à mão em duas peles e webp claro/escuro para o gráfico medido; pode ser reexecutado.
 
-O hero do README é agora uma **captura real do cartão de resultado da ferramenta**, <code>docs/assets/dsh-data-quality-tool-card-2026-12-13.png</code>: a sessão fixture é construída a partir da saída real da ferramenta com <code>make-session.mjs</code>, validada pelo leitor v4 do host, renderizada pela interface web do DSH <code>dsh-v0.3.0-rc.1</code> num <code>DSH_HOME</code> isolado e capturada com Playwright a 1440×900 (2026-12-13; pipeline de captura: <a href="https://github.com/PerryLink/deepseek-community-hub/blob/main/00-live/fleet-2026-12-13/assets/toolview-capture/README.md"><code>00-live/fleet-2026-12-13/assets/toolview-capture/README.md</code></a>). A base da entrada construída fica registada em <code>capture.json</code> em <code>input_constructed</code>/<code>input_construction</code>; os banners hero antigos gerados, o diagrama de fluxo e as imagens de demonstração permanecem em <code>docs/assets/</code> para ligações externas.
+O hero do README é uma **captura real histórica do cartão de resultado da ferramenta**, <code>docs/assets/dsh-data-quality-tool-card-2026-12-13.png</code>: a sessão fixture é construída a partir da saída real da ferramenta com <code>make-session.mjs</code>, validada pelo leitor v4 do host, renderizada pela interface web do DSH <code>dsh-v0.3.0-rc.1</code> num <code>DSH_HOME</code> isolado e capturada com Playwright a 1440×900 (2026-12-13; pipeline de captura: <a href="https://github.com/PerryLink/deepseek-community-hub/blob/main/00-live/fleet-2026-12-13/assets/toolview-capture/README.md"><code>00-live/fleet-2026-12-13/assets/toolview-capture/README.md</code></a>). A base da entrada construída fica registada em <code>capture.json</code> em <code>input_constructed</code>/<code>input_construction</code>; os banners hero antigos gerados, o diagrama de fluxo e as imagens de demonstração permanecem em <code>docs/assets/</code> para ligações externas. Esta captura é anterior aos cartões Web personalizados opcionais; o registro do cliente e os metadados dos cartões são cobertos pela suite de testes e pela verificação de artefatos do build.
 
 
 Topics: `dsh`, `dsh-plugin`, `deepseek-harness`, `cordis`, `data-quality`, `data-cleaning`, `data-profiling`, `data-verification`
@@ -413,7 +426,7 @@ Este projeto faz parte da família de plugins DeepSeek Harness do [PerryLink](ht
 | **[dsh-composer-history](https://github.com/PerryLink/dsh-composer-history)** |  |
 | **[dsh-contract-stance](https://github.com/PerryLink/dsh-contract-stance)** |  |
 | **[dsh-customs-doc-check](https://github.com/PerryLink/dsh-customs-doc-check)** |  |
-| **[dsh-data-quality](https://github.com/PerryLink/dsh-data-quality)** | 🧊 CONGELADO — ver o README do repo |
+| **[dsh-data-quality](https://github.com/PerryLink/dsh-data-quality)** |  |
 | **[dsh-defend](https://github.com/PerryLink/dsh-defend)** | 🧊 CONGELADO — ver o README do repositório |
 | **[dsh-demurrage-ledger](https://github.com/PerryLink/dsh-demurrage-ledger)** |  |
 | **[dsh-dida](https://github.com/PerryLink/dsh-dida)** |  |

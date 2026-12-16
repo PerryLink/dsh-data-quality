@@ -11,6 +11,7 @@ const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
 
 const required = [
   'lib/index.js',
+  'lib/client.js',
   'lib/types/index.d.ts',
   'cordis.patch.yml',
 ]
@@ -20,6 +21,15 @@ for (const rel of required) {
 
 // 1. Syntax-check the host bundle (plain Node parse; no execution).
 execFileSync(process.execPath, ['--check', path.join(root, 'lib/index.js')], { stdio: 'inherit' })
+execFileSync(process.execPath, ['--check', path.join(root, 'lib/client.js')], { stdio: 'inherit' })
+
+const client = readFileSync(path.join(root, 'lib/client.js'), 'utf8')
+if (!client.includes("window.__ModuleLoader__.load({ id: 'dsh-data-quality'")) {
+  throw new Error('lib/client.js is not a lazy-CJS factory registration for dsh-data-quality')
+}
+if (!client.includes('exports.apply') || !client.includes('exports.inject')) {
+  throw new Error('lib/client.js does not export apply/inject')
+}
 
 // 2. No leftover `.ts` relative imports in the shipped bundle or declarations
 //    (would crash plain-Node ESM consumers).

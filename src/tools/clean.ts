@@ -6,8 +6,11 @@
  */
 
 import { defineTool } from '@deepseek-ai/dsh-tools'
+import type { Context } from '@deepseek-ai/cordis'
 import type { CleanRule, CleanRunReport, DataQualityService } from '../service.ts'
-import { PROFILE_REPORT_SCHEMA } from './profile-report-schema.ts'
+import { PROFILE_REPORT_SCHEMA, SOURCE_INFO_SCHEMA } from './profile-report-schema.ts'
+import { SHEET_PARAM_DESCRIPTION } from './schema-dsl.ts'
+import { cleanPresentationMeta, presentationJson } from '../presentation.ts'
 import { renderCleanText, workspaceOf } from './shared.ts'
 
 const STRING_MAP_SCHEMA = { type: 'json' } as const
@@ -84,37 +87,48 @@ const CLEAN_RULE_SCHEMA = {
 /**
  * Build the `data_clean` tool definition against a mounted service.
  * @param service - the mounted ctx.dataQuality implementation.
+ * @param ctx - plugin context (optional working-directory lookup).
  * @returns the tool definition to register.
  */
-export function defineCleanTool(service: DataQualityService) {
+export function defineCleanTool(service: DataQualityService, ctx: Context) {
   return defineTool({
     name: 'data_clean',
     description: [
-      'Apply declarative cleaning rules to a workspace CSV/TSV/JSON/JSONL dataset with deterministic TypeScript computation (no mental math).',
+      'Apply declarative cleaning rules to a workspace CSV/TSV/JSON/JSONL dataset (optionally gzip-compressed; Office workbooks when ctx.officeKit is mounted) with deterministic TypeScript computation (no mental math).',
       'Rules apply in array order: dedupe (by column group), fill-missing (constant/mean/median/forward), coerce-type (number/date/boolean; failures counted and set to missing), normalize-unit (e.g. 万/亿 suffixes to base units), trim (whitespace), map-values (enum mapping).',
-      'The source file is NEVER overwritten. Without outputPath the run is preview-only; with outputPath the cleaned dataset is written there (workspace-confined, .csv/.tsv/.json/.jsonl). Returns the per-rule audit log, the pre-delivery contract summary (with per-column decision trace), and a bounded preview. Pass dryRun: true to skip the write and get the cleaning plan plus the expected contract/diff preview instead. The full report persists to the data_quality storage domain (reportKey).',
+      'The source file is NEVER overwritten. Without outputPath the run is preview-only; with outputPath the cleaned dataset is written there (workspace-confined, .csv/.tsv/.json/.jsonl, optionally .gz; Office output is not supported). Existing output files are replaced by default; pass ifExists: "fail" to refuse an existing target. Returns the per-rule audit log, the pre-delivery contract summary (with per-column decision trace), and a bounded preview. Pass dryRun: true to skip the write and get the cleaning plan plus the expected contract/diff preview instead. The write is atomic, respects the session sandbox policy when one is mounted, and is attributed to the calling tool execution for fs observation. The full report persists to the data_quality storage domain (reportKey).',
+      'Paths and writes are confined to the current local-host session workspace only; remote execution hosts are not supported.',
     ].join('\n'),
     parameters: {
-      path: { type: 'string', required: true, description: 'Workspace-relative dataset path (.csv/.tsv/.json/.jsonl).' },
+      path: { type: 'string', required: true, description: 'Workspace-relative dataset path (.csv/.tsv/.json/.jsonl, optionally .gz; .xls/.xlsx/.ods with ctx.officeKit).' },
       rules: { ...CLEAN_RULE_SCHEMA, required: true },
-      outputPath: { type: 'string', description: 'Optional workspace-relative output path for the cleaned dataset (must differ from path).' },
+      outputPath: { type: 'string', description: 'Optional workspace-relative output path for the cleaned dataset (must differ from path; .csv/.tsv/.json/.jsonl, optionally .gz).' },
       dryRun: { type: 'boolean', description: 'When true, do not write any output file; return the cleaning plan and expected contract/diff preview instead (default false).' },
+      ifExists: { type: 'string', enum: ['overwrite', 'fail'], description: 'Policy for an existing outputPath; default overwrite.' },
+      sheet: { type: 'string', description: SHEET_PARAM_DESCRIPTION },
     },
     output: {
       schema: {
         type: 'object',
         properties: {
+          schemaVersion: { type: 'number', required: true },
           dataset: { type: 'string', required: true },
+          workspace: { type: 'string' },
           inputRows: { type: 'number', required: true },
           outputRows: { type: 'number', required: true },
           dryRun: { type: 'boolean', required: true },
           generatedAt: { type: 'number', required: true },
           outputPath: { type: 'string' },
+          replaced: { type: 'boolean' },
+          source: SOURCE_INFO_SCHEMA,
+          outputSource: SOURCE_INFO_SCHEMA,
           reportKey: { type: 'string' },
           diffPreview: {
             type: 'object',
             properties: {
+              schemaVersion: { type: 'number', required: true },
               dataset: { type: 'string', required: true },
+              workspace: { type: 'string' },
               before: { ...PROFILE_REPORT_SCHEMA, required: true },
               after: { ...PROFILE_REPORT_SCHEMA, required: true },
               generatedAt: { type: 'number', required: true },
@@ -209,15 +223,20 @@ export function defineCleanTool(service: DataQualityService) {
         additionalProperties: false,
       },
       render: (_args, value) => [{ type: 'text', text: renderCleanText(value as unknown as CleanRunReport) }],
+      presentationMeta: (_args, value) => presentationJson(cleanPresentationMeta(value as unknown as CleanRunReport)),
     },
+    isConcurrencySafe: (args) => args.dryRun === true || args.outputPath === undefined,
     async execute(args, exec) {
       return service.cleanDataset({
         dataset: args.path,
         rules: args.rules as unknown as readonly CleanRule[],
         ...(args.outputPath !== undefined ? { outputPath: args.outputPath } : {}),
         ...(args.dryRun !== undefined ? { dryRun: args.dryRun } : {}),
-        workspace: workspaceOf(exec),
+        ...(args.ifExists !== undefined ? { ifExists: args.ifExists } : {}),
+        ...(args.sheet !== undefined ? { sheet: args.sheet } : {}),
+        workspace: workspaceOf(exec, ctx),
         session: exec.agent?.session,
+        actor: exec,
         signal: exec.signal,
       })
     },

@@ -6,24 +6,30 @@
  */
 
 import { defineTool } from '@deepseek-ai/dsh-tools'
+import type { Context } from '@deepseek-ai/cordis'
 import type { DataQualityService, VerifyExpectation, VerifyRule } from '../service.ts'
+import type { TableSchema } from '../schema.ts'
 import { renderVerifyText, type VerifyReport } from '../verify.ts'
+import { SCHEMA_EVALUATION_SCHEMA, SOURCE_INFO_SCHEMA } from './profile-report-schema.ts'
+import { SHEET_PARAM_DESCRIPTION, TABLE_SCHEMA_PARAM } from './schema-dsl.ts'
+import { presentationJson, verifyPresentationMeta } from '../presentation.ts'
 import { workspaceOf } from './shared.ts'
 
-const EXPECTATION_METRICS = ['rowCount', 'columnSum', 'columnMean', 'uniqueCount', 'nullCount'] as const
+const EXPECTATION_METRICS = ['rowCount', 'columnSum', 'columnMean', 'uniqueCount', 'nullCount', 'missingRate', 'duplicateRate', 'distinctCount', 'columnCount', 'schemaConformance'] as const
 
 const EXPECTATION_SCHEMA = {
   type: 'array',
   items: {
     type: 'object',
     properties: {
-      metric: { type: 'string', enum: [...EXPECTATION_METRICS], required: true, description: 'Metric to reconcile: rowCount/columnSum/columnMean/uniqueCount/nullCount.' },
-      column: { type: 'string', description: 'Required for every metric except rowCount.' },
+      metric: { type: 'string', enum: [...EXPECTATION_METRICS], required: true, description: 'Metric to reconcile: rowCount/columnSum/columnMean/uniqueCount/nullCount/missingRate/duplicateRate/distinctCount/columnCount/schemaConformance.' },
+      column: { type: 'string', description: 'Required for the column-addressed metrics; omitted for rowCount/duplicateRate/columnCount/schemaConformance.' },
       expected: { type: 'number', required: true, description: 'The expected value to reconcile against.' },
-      tolerance: { type: 'number', description: 'Optional relative tolerance in [0, 1]; defaults to defaultTolerance.' },
+      tolerance: { type: 'number', description: 'Optional relative tolerance in [0, 1] for comparator "=="; defaults to defaultTolerance.' },
+      comparator: { type: 'string', enum: ['==', '<=', '>=', '<', '>'], description: 'Comparison operator against expected; default "==".' },
     },
     additionalProperties: false,
-    description: 'Reconcile a deterministic computed metric against an expected value with relative tolerance.',
+    description: 'Reconcile a deterministic computed metric against an expected value with relative tolerance or a threshold comparator.',
   },
   description: 'Optional metric expectations; each yields passed true or passed false with actual/expected/tolerance detail.',
 } as const
@@ -38,6 +44,7 @@ const EXPECTATION_RESULT_SCHEMA = {
       expected: { type: 'number', required: true },
       actual: { type: 'number', required: true },
       tolerance: { type: 'number', required: true },
+      comparator: { type: 'string', enum: ['==', '<=', '>=', '<', '>'], required: true },
       passed: { type: 'boolean', required: true },
     },
     additionalProperties: false,
@@ -86,7 +93,7 @@ const VERIFY_RULE_SCHEMA = {
           flags: { type: 'string', description: 'Optional JS regex flags, e.g. "i".' },
         },
         additionalProperties: false,
-        description: 'Fail rows where the cell is missing or does not match the pattern (full JS regex semantics).',
+        description: 'Fail rows where the cell is missing or does not match the pattern (full JS regex semantics; pattern length is capped and nested quantifiers are rejected).',
       },
       {
         type: 'object',
@@ -129,31 +136,42 @@ const VERIFY_RULE_SCHEMA = {
 /**
  * Build the `data_verify` tool definition against a mounted service.
  * @param service - the mounted ctx.dataQuality implementation.
+ * @param ctx - plugin context (optional working-directory lookup).
  * @returns the tool definition to register.
  */
-export function defineVerifyTool(service: DataQualityService) {
+export function defineVerifyTool(service: DataQualityService, ctx: Context) {
   return defineTool({
     name: 'data_verify',
     description: [
-      'Verify a workspace CSV/TSV/JSON/JSONL dataset against declarative quality rules with deterministic TypeScript computation (no mental math).',
+      'Verify a workspace CSV/TSV/JSON/JSONL dataset (optionally gzip-compressed; Office workbooks when ctx.officeKit is mounted) against declarative quality rules and/or a table schema with deterministic TypeScript computation (no mental math).',
       'Rules: not-null, unique (column group), range (numeric bounds), regex, enum, cross-column (e.g. startDate < endDate), freshness (date column within N days of asOf). A missing cell fails every rule that reads it.',
-      'Optional expectations reconcile deterministic metrics (rowCount/columnSum/columnMean/uniqueCount/nullCount) against expected values with relative tolerance; a mismatch is a normal passed: false with actual/expected/tolerance detail, never a tool error.',
-      'Returns per-rule pass/fail with capped failing-row evidence plus the expectation outcomes. Overall failure is a NORMAL result with passed: false — not a tool error. The full report persists to the data_quality storage domain (reportKey).',
+      'Pass schema (or schemaPath) for contract checks: required/extra columns, semantic types, nullable, unique, numeric min/max, string pattern, and enum constraints, each with capped row evidence. A schema alone is enough; rules may be omitted when schema is supplied.',
+      'Optional expectations reconcile deterministic metrics (rowCount/columnCount/columnSum/columnMean/uniqueCount/nullCount/missingRate/duplicateRate/distinctCount/schemaConformance) against expected values with relative tolerance or threshold comparators (<=, >=, <, >); a mismatch is a normal passed: false with actual/expected/tolerance detail, never a tool error.',
+      'Returns per-rule pass/fail with capped failing-row evidence, schema check results, and expectation outcomes. Overall failure is a NORMAL result with passed: false — not a tool error. The full report persists to the data_quality storage domain (reportKey).',
+      'Paths resolve in the current local-host session workspace only; remote execution hosts are not supported.',
     ].join('\n'),
     parameters: {
-      path: { type: 'string', required: true, description: 'Workspace-relative dataset path (.csv/.tsv/.json/.jsonl).' },
-      rules: { ...VERIFY_RULE_SCHEMA, required: true },
-      expectations: { ...EXPECTATION_SCHEMA, description: 'Optional metric expectations to reconcile (rowCount/columnSum/columnMean/uniqueCount/nullCount).' },
+      path: { type: 'string', required: true, description: 'Workspace-relative dataset path (.csv/.tsv/.json/.jsonl, optionally .gz; .xls/.xlsx/.ods with ctx.officeKit).' },
+      rules: { ...VERIFY_RULE_SCHEMA, description: 'Declarative verification rules; may be omitted when schema or schemaPath is supplied.' },
+      expectations: { ...EXPECTATION_SCHEMA, description: 'Optional metric expectations to reconcile; see the metric list in the schema description.' },
+      schema: TABLE_SCHEMA_PARAM,
+      schemaPath: { type: 'string', description: 'Optional workspace-relative path to a JSON table-schema file (mutually exclusive with schema).' },
+      sheet: { type: 'string', description: SHEET_PARAM_DESCRIPTION },
     },
     output: {
       schema: {
         type: 'object',
         properties: {
+          schemaVersion: { type: 'number', required: true },
           dataset: { type: 'string', required: true },
+          workspace: { type: 'string' },
           passed: { type: 'boolean', required: true },
           rowCount: { type: 'number', required: true },
           generatedAt: { type: 'number', required: true },
           reportKey: { type: 'string' },
+          source: SOURCE_INFO_SCHEMA,
+          schemaSha256: { type: 'string' },
+          schema: SCHEMA_EVALUATION_SCHEMA,
           rules: {
             type: 'array',
             items: {
@@ -186,13 +204,18 @@ export function defineVerifyTool(service: DataQualityService) {
         additionalProperties: false,
       },
       render: (_args, value) => [{ type: 'text', text: renderVerifyText(value as VerifyReport) }],
+      presentationMeta: (_args, value) => presentationJson(verifyPresentationMeta(value as unknown as VerifyReport)),
     },
+    isConcurrencySafe: () => true,
     async execute(args, exec) {
       return service.verifyDataset({
         dataset: args.path,
-        rules: args.rules as unknown as readonly VerifyRule[],
+        rules: (args.rules ?? []) as unknown as readonly VerifyRule[],
         ...(args.expectations !== undefined ? { expectations: args.expectations as unknown as readonly VerifyExpectation[] } : {}),
-        workspace: workspaceOf(exec),
+        ...(args.schema !== undefined ? { schema: args.schema as unknown as TableSchema } : {}),
+        ...(args.schemaPath !== undefined ? { schemaPath: args.schemaPath } : {}),
+        ...(args.sheet !== undefined ? { sheet: args.sheet } : {}),
+        workspace: workspaceOf(exec, ctx),
         session: exec.agent?.session,
         signal: exec.signal,
       })

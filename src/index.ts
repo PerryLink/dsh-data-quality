@@ -3,10 +3,11 @@
  * verification for DeepSeek Harness. Mounts the `ctx.dataQuality` capability
  * seam (Service Definition in `service.ts`, local Provider in
  * `provider-local.ts`), registers the `data_profile` / `data_clean` /
- * `data_verify` model tools (Consumers — all computation goes through the
- * service layer), persists run reports to the `data_quality` storage domain,
- * and appends adaptive `data-quality/*` session events on hosts that can
- * carry them.
+ * `data_verify` / `data_report` model tools (Consumers — all computation goes
+ * through the service layer), persists workspace-aware run reports to the
+ * `data_quality` storage domain, optionally registers the data-quality
+ * workflow skill and `/data-quality` command, and appends adaptive
+ * `data-quality/*` session events on hosts that can carry them.
  *
  * Function plugin — no default export (the Loader unwraps
  * `exports.default ?? exports`, and a stray default would discard
@@ -25,6 +26,8 @@ import { defineCleanTool } from './tools/clean.ts'
 import { defineVerifyTool } from './tools/verify.ts'
 import { defineReportTool } from './tools/report.ts'
 import { VERSION } from './version.ts'
+import { registerDataQualityCommand } from './commands.ts'
+import { registerDataQualitySkill } from './skills.ts'
 
 export const name = 'data-quality'
 /** The four model tools and the durable report domain. */
@@ -35,17 +38,24 @@ export type { Config as DataQualityConfig, ResolvedConfig, ScorecardWeights } fr
 export { VERSION } from './version.ts'
 export {
   DataQualityService,
+  type CitationCheckOptions,
+  type CitationCheckPersisted,
   type CitationCheckRequest,
   type CitationCheckResult,
+  type DataReportValue,
+  type ExportReportHtmlRequest,
+  type ExportReportHtmlResult,
   type ProfileRequest,
   type CleanRequest,
   type CleanRunReport,
+  type ReportComparison,
+  type ReportView,
   type VerifyRequest,
 } from './service.ts'
 export { LocalDataQualityService, type ProviderDeps } from './provider-local.ts'
 export type { CleanRule, CleanRuleLog, CleanResult } from './clean.ts'
 export { computeCleanContract, computeCleanProfileDiff, type CleanContractSummary, type CleanProfileDiff } from './contract.ts'
-export type { ProfileReport, ColumnProfile, NumericProfile, DuplicateDetection, InferredType } from './profile.ts'
+export type { ProfileReport, ColumnProfile, NumericProfile, DateProfile, StringProfile, DuplicateDetection, InferredType } from './profile.ts'
 export type { VerifyRule, VerifyReport, VerifyRuleResult, VerifyEvidenceRow, VerifyExpectation, VerifyExpectationResult, VerifyMetric } from './verify.ts'
 export { parseLocator, checkCitations, verifyExpectations, VerifyExpectationError } from './verify.ts'
 export { profileTable, renderProfileText, detectDuplicateRows, countDuplicateRows, numericProfile } from './profile.ts'
@@ -82,12 +92,39 @@ export {
 export { dataQualityDomainSpec, reportKeyOf, reportRecordSchema, isValidReportKey, type ReportRecord, type ReportStore, type StoredReport } from './store.ts'
 export { DATA_QUALITY_EVENT_TYPES, appendDataQualityEvent, type DataQualityEventData, type DataQualityEventType } from './events.ts'
 export { MAX_CELL_TEXT, truncateCell, truncateRow } from './present.ts'
-export { renderProfileHtml, renderCleanHtml, type CleanReportHtml } from './report-html.ts'
+export { renderProfileHtml, renderCleanHtml, renderVerifyHtml, renderCitationsHtml, type CleanReportHtml } from './report-html.ts'
 export { REPORT_SCHEMA_VERSION } from './version.ts'
+export { DataQualityError, type DataQualityErrorCode } from './errors.ts'
+export {
+  DATASET_EXTENSIONS,
+  DEFAULT_ALLOWED_EXTENSIONS,
+  isKnownDatasetExtension,
+  matchDatasetExtension,
+  type DatasetExtension,
+  type DatasetFormat,
+} from './formats.ts'
+export {
+  SchemaError,
+  evaluateSchema,
+  parseTableSchema,
+  schemaSha256,
+  type ColumnSchema,
+  type SchemaCheckResult,
+  type SchemaColumnType,
+  type SchemaEvaluation,
+  type SchemaEvidenceRow,
+  type TableSchema,
+} from './schema.ts'
+export { compareProfiles, type ProfileComparison } from './compare.ts'
+export { MAX_REGEX_PATTERN_LENGTH, compileUserRegex } from './regex.ts'
+export { loadOfficeTable, officeKitOf, type OfficeTableOptions } from './office.ts'
+export { datasetSourceOf, readFileBytesCapped, resolveWorkspaceFilePath, resolveWorkspaceFilePathReal, type DatasetSourceInfo } from './dataset.ts'
+export { REPORT_KINDS, type ReportKind, type ReportListOptions } from './store.ts'
 
 /**
  * Mount the seam: resolve config (fail loud), open the report domain, publish
- * `ctx.dataQuality`, and register the three tools. With `enabled: false` the
+ * `ctx.dataQuality`, and register the four tools. Optional command/skill
+ * surfaces mount only when their services exist. With `enabled: false` the
  * plugin registers nothing and stays inert.
  * @param ctx - the plugin context (host).
  * @param config - raw plugin config.
@@ -125,6 +162,7 @@ export async function apply(ctx: Context, config: Config = {}): Promise<void> {
           .filter(([, record]) => record.kind === kind)
           .sort(([keyA], [keyB]) => (keyA < keyB ? -1 : keyA > keyB ? 1 : 0))
           .map(([key, record]) => ({ key, ...record })),
+      delete: (key) => reports.delete(key),
     }
   }
 
@@ -132,15 +170,21 @@ export async function apply(ctx: Context, config: Config = {}): Promise<void> {
   const service = new LocalDataQualityService(ctx, resolved, { store, now: Date.now })
   ctx.effect(() => {
     const disposers = [
-      ctx.tools.register(defineProfileTool(service)),
-      ctx.tools.register(defineCleanTool(service)),
-      ctx.tools.register(defineVerifyTool(service)),
-      ctx.tools.register(defineReportTool(service)),
+      ctx.tools.register(defineProfileTool(service, ctx)),
+      ctx.tools.register(defineCleanTool(service, ctx)),
+      ctx.tools.register(defineVerifyTool(service, ctx)),
+      ctx.tools.register(defineReportTool(service, ctx)),
     ]
     return () => {
       for (const dispose of disposers.reverse()) dispose()
     }
   }, 'dsh-data-quality: tools')
+  ctx.inject(['skills'], (child) => {
+    registerDataQualitySkill(child)
+  })
+  ctx.inject(['commands'], (child) => {
+    registerDataQualityCommand(child, service)
+  })
   logger.info(`dsh-data-quality ${VERSION} mounted: ctx.dataQuality + data_profile/data_clean/data_verify/data_report`)
 
   if (domain !== undefined) {

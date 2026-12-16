@@ -131,4 +131,17 @@ describe('profileTable', () => {
     expect(text).toContain('Duplicate rows: 1')
     expect(text).toContain('nav: mixed')
   })
+
+  it('adds numeric sums/stddev, date/string shape, and suspected missing sentinels', () => {
+    const table = parseDelimited('n,d,s,t\n1,2026-01-01,  x ,N/A\n2,2026-01-02,y,\n3,2026-01-03, z ,null\n', ',', config)
+    const report = profileTable(table, { dataset: 'depth.csv', generatedAt: GENERATED_AT })
+    const byName = new Map(report.columns.map((column) => [column.name, column]))
+    expect(byName.get('n')?.numeric).toMatchObject({ sum: 6, mean: 2 })
+    expect(byName.get('n')?.numeric?.stddev).toBeCloseTo(0.816497, 5)
+    expect(byName.get('d')?.date).toMatchObject({ count: 3, min: '2026-01-01T00:00:00.000Z', max: '2026-01-03T00:00:00.000Z', formats: { 'iso-date': 3 } })
+    expect(byName.get('s')?.string).toEqual({ count: 3, minLength: 1, maxLength: 4, whitespaceCells: 2 })
+    expect(byName.get('t')?.suspectedMissing).toEqual([{ value: 'N/A', count: 1 }, { value: 'null', count: 1 }])
+    expect(byName.get('t')?.notes.join(' ')).toContain('possible missing-value sentinels')
+    expect(renderProfileText(report)).toContain('date range')
+  })
 })

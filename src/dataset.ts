@@ -9,9 +9,14 @@
 import { open, realpath, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
-import { TextDecoder } from 'node:util'
+import { TextDecoder, promisify } from 'node:util'
+import { gunzip as gunzipCallback } from 'node:zlib'
+import { HarnessError } from '@deepseek-ai/dsh-error'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import type { ResolvedConfig } from './config.ts'
+import { isOfficeFormat, matchDatasetExtension, type DatasetExtension, type DatasetFormat } from './formats.ts'
+
+const gunzip = promisify(gunzipCallback)
 
 /** One cell of a tabular dataset: a JSON scalar, `null` for missing, or a nested JSON value (document rows). */
 export type Cell = JsonValue
@@ -44,21 +49,50 @@ export interface Table {
   readonly rows: Row[]
   /** Detected file encoding; present only for tables loaded from a file. */
   readonly encoding?: EncodingInfo
+  /** Content identity of the source file (and an Office conversion, when one ran). */
+  readonly source?: DatasetSourceInfo
+}
+
+/** One source identity for a loaded dataset. */
+export interface DatasetSourceInfo {
+  /** SHA-256 of the original file bytes as they were read. */
+  readonly sha256: string
+  /** Byte length of the original file. */
+  readonly bytes: number
+  /** Detected parser family. */
+  readonly format: DatasetFormat
+  /** Matched filename suffix. */
+  readonly extension: string
+  /** Whether the original bytes were gzip-compressed. */
+  readonly compressed: boolean
+  /** Present when an Office document was converted to CSV before parsing. */
+  readonly conversion?: {
+    /** Converted parser format (currently always `csv`). */
+    readonly format: 'csv'
+    /** Sheet passed to the Office bridge, when any. */
+    readonly sheet?: string
+    /** SHA-256 of the converted bytes. */
+    readonly sha256: string
+    /** Byte length of the converted file. */
+    readonly bytes: number
+    /** Conversion label such as `xlsx->csv`. */
+    readonly label: string
+  }
 }
 
 /** The root form a document load returns (citation checking walks this). */
 export type DocumentRoot =
-  | { readonly kind: 'table'; readonly columns: string[]; readonly rows: Row[] }
-  | { readonly kind: 'json'; readonly value: unknown }
+  | { readonly kind: 'table'; readonly columns: string[]; readonly rows: Row[]; readonly source?: DatasetSourceInfo }
+  | { readonly kind: 'json'; readonly value: unknown; readonly source?: DatasetSourceInfo }
 
 /** Raised for every user-facing dataset failure; `code` is stable for tests and tooling. */
-export class DatasetError extends Error {
+export class DatasetError extends HarnessError {
   /**
    * @param code - stable machine-readable reason.
    * @param message - actionable human-readable detail.
    */
   constructor(
-    readonly code:
+    override readonly code:
       | 'path-escape'
       | 'extension-denied'
       | 'not-found'
@@ -66,10 +100,11 @@ export class DatasetError extends Error {
       | 'too-many-rows'
       | 'malformed'
       | 'encoding'
-      | 'not-tabular',
+      | 'not-tabular'
+      | 'unsupported-format',
     message: string,
   ) {
-    super(message)
+    super(message, code)
     this.name = 'DatasetError'
   }
 }
@@ -95,11 +130,35 @@ export function resolveWorkspacePath(root: string, requested: string, config: Re
       `path ${JSON.stringify(requested)} resolves outside the workspace root ${JSON.stringify(resolvedRoot)}`,
     )
   }
-  const ext = path.extname(resolved).toLowerCase()
-  if (!config.allowedExtensions.includes(ext)) {
+  const info = matchDatasetExtension(resolved)
+  if (info === undefined || !config.allowedExtensions.includes(info.extension)) {
+    const ext = path.extname(resolved).toLowerCase()
     throw new DatasetError(
       'extension-denied',
-      `extension ${JSON.stringify(ext)} is not in allowedExtensions (${config.allowedExtensions.join(', ')})`,
+      `extension ${JSON.stringify(info?.extension ?? ext)} is not in allowedExtensions (${config.allowedExtensions.join(', ')})`,
+    )
+  }
+  return resolved
+}
+
+/**
+ * Resolve an arbitrary workspace file (schema JSON, exported HTML) without
+ * applying the dataset extension whitelist. Containment still uses
+ * `path.resolve`; callers that read must use the Real variant below.
+ * @param root - absolute workspace root.
+ * @param requested - caller-supplied path.
+ * @returns the normalized absolute path inside `root`.
+ */
+export function resolveWorkspaceFilePath(root: string, requested: string): string {
+  if (requested.trim() === '') {
+    throw new DatasetError('path-escape', 'workspace path must not be empty')
+  }
+  const resolvedRoot = path.resolve(root)
+  const resolved = path.resolve(resolvedRoot, requested)
+  if (resolved !== resolvedRoot && !resolved.startsWith(resolvedRoot + path.sep)) {
+    throw new DatasetError(
+      'path-escape',
+      `path ${JSON.stringify(requested)} resolves outside the workspace root ${JSON.stringify(resolvedRoot)}`,
     )
   }
   return resolved
@@ -143,6 +202,26 @@ async function realPathOf(absolute: string): Promise<string> {
  */
 export async function resolveWorkspacePathReal(root: string, requested: string, config: ResolvedConfig): Promise<string> {
   const lexical = resolveWorkspacePath(root, requested, config)
+  const realRoot = await realPathOf(path.resolve(root))
+  const realTarget = await realPathOf(lexical)
+  if (realTarget !== realRoot && !realTarget.startsWith(realRoot + path.sep)) {
+    throw new DatasetError(
+      'path-escape',
+      `path ${JSON.stringify(requested)} resolves outside the workspace root ${JSON.stringify(realRoot)} through a symbolic link`,
+    )
+  }
+  return realTarget
+}
+
+/**
+ * Real-path containment check for a non-dataset workspace file (schema or
+ * HTML export) without the dataset extension whitelist.
+ * @param root - absolute workspace root.
+ * @param requested - caller-supplied path.
+ * @returns the resolved real absolute path.
+ */
+export async function resolveWorkspaceFilePathReal(root: string, requested: string): Promise<string> {
+  const lexical = resolveWorkspaceFilePath(root, requested)
   const realRoot = await realPathOf(path.resolve(root))
   const realTarget = await realPathOf(lexical)
   if (realTarget !== realRoot && !realTarget.startsWith(realRoot + path.sep)) {
@@ -221,13 +300,13 @@ export function detectEncoding(buffer: Uint8Array): EncodingInfo {
 }
 
 /**
- * Read a dataset file under the size cap, detecting its encoding.
- * @param absolutePath - normalized absolute path (from {@link resolveWorkspacePath}).
+ * Read raw file bytes under the configured byte cap.
+ * @param absolutePath - normalized absolute path.
  * @param config - resolved config (size cap).
  * @param signal - optional abort signal honored around the read.
- * @returns the decoded UTF-8 text plus its encoding metadata.
+ * @returns the raw bytes and byte length.
  */
-export async function readDatasetFile(absolutePath: string, config: ResolvedConfig, signal?: AbortSignal): Promise<{ text: string; encoding: EncodingInfo }> {
+export async function readFileBytesCapped(absolutePath: string, config: ResolvedConfig, signal?: AbortSignal): Promise<{ bytes: Uint8Array; sha256: string }> {
   throwIfAborted(signal)
   let info
   try {
@@ -249,10 +328,82 @@ export async function readDatasetFile(absolutePath: string, config: ResolvedConf
   try {
     throwIfAborted(signal)
     const buffer = await handle.readFile()
-    return decodeDatasetBuffer(buffer)
+    return { bytes: buffer, sha256: createHash('sha256').update(buffer).digest('hex') }
   } finally {
     await handle.close()
   }
+}
+
+/**
+ * Build the source identity for bytes read from one dataset file.
+ * @param bytes - raw file bytes.
+ * @param sha256 - precomputed digest of those bytes.
+ * @param info - matched extension descriptor.
+ * @returns the durable source metadata.
+ */
+export function datasetSourceOf(bytes: Uint8Array, sha256: string, info: DatasetExtension): DatasetSourceInfo {
+  return {
+    sha256,
+    bytes: bytes.byteLength,
+    format: info.format,
+    extension: info.extension,
+    compressed: info.compressed,
+  }
+}
+
+/**
+ * Read a text dataset under the size cap, decompressing gzip and detecting its
+ * encoding. Office documents are rejected here; the provider's optional
+ * `ctx.officeKit` bridge converts those to CSV before this function is called.
+ * @param absolutePath - normalized absolute path (from {@link resolveWorkspacePath}).
+ * @param config - resolved config (size cap).
+ * @param signal - optional abort signal honored around the read.
+ * @returns decoded text, encoding metadata, and source identity.
+ */
+export async function readDatasetFile(
+  absolutePath: string,
+  config: ResolvedConfig,
+  signal?: AbortSignal,
+): Promise<{ text: string; encoding: EncodingInfo; source: DatasetSourceInfo }> {
+  const info = matchDatasetExtension(absolutePath)
+  if (info === undefined) {
+    throw new DatasetError('unsupported-format', `unsupported dataset extension in ${JSON.stringify(absolutePath)}`)
+  }
+  if (isOfficeFormat(info.format)) {
+    throw new DatasetError(
+      'unsupported-format',
+      `Office dataset ${JSON.stringify(path.basename(absolutePath))} requires the optional ctx.officeKit bridge; mount a profile with Office support or export the workbook as CSV/TSV`,
+    )
+  }
+  const { bytes, sha256 } = await readFileBytesCapped(absolutePath, config, signal)
+  const capBytes = config.maxFileSizeMB * 1024 * 1024
+  let payload: Uint8Array = bytes
+  if (info.compressed) {
+    throwIfAborted(signal)
+    try {
+      payload = await gunzip(bytes, { maxOutputLength: capBytes + 1 })
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code
+      if (code === 'ERR_BUFFER_TOO_LARGE' || error instanceof RangeError) {
+        throw new DatasetError(
+          'too-large',
+          `dataset decompresses above the ${config.maxFileSizeMB} MiB cap; split the file or raise maxFileSizeMB`,
+        )
+      }
+      throw new DatasetError(
+        'malformed',
+        `dataset is not a valid gzip stream: ${error instanceof Error ? error.message : String(error)}`,
+      )
+    }
+    if (payload.byteLength > capBytes) {
+      throw new DatasetError(
+        'too-large',
+        `dataset decompresses to ${(payload.byteLength / 1024 / 1024).toFixed(1)} MiB, above the ${config.maxFileSizeMB} MiB cap; split the file or raise maxFileSizeMB`,
+      )
+    }
+  }
+  const { text, encoding } = decodeDatasetBuffer(payload)
+  return { text, encoding, source: datasetSourceOf(bytes, sha256, info) }
 }
 
 /**
@@ -455,12 +606,22 @@ function parseJsonLines(text: string): unknown[] {
  * @returns the parsed table.
  */
 export async function loadTable(absolutePath: string, config: ResolvedConfig, signal?: AbortSignal): Promise<Table> {
-  const { text, encoding } = await readDatasetFile(absolutePath, config, signal)
-  const ext = path.extname(absolutePath).toLowerCase()
+  const info = matchDatasetExtension(absolutePath)
+  if (info === undefined) {
+    throw new DatasetError('unsupported-format', `unsupported dataset extension in ${JSON.stringify(absolutePath)}`)
+  }
+  if (isOfficeFormat(info.format)) {
+    throw new DatasetError(
+      'unsupported-format',
+      `Office dataset ${JSON.stringify(path.basename(absolutePath))} requires the optional ctx.officeKit bridge`,
+    )
+  }
+  const { text, encoding, source } = await readDatasetFile(absolutePath, config, signal)
   throwIfAborted(signal)
-  if (ext === '.csv') return { ...parseDelimited(text, ',', config, signal), encoding }
-  if (ext === '.tsv') return { ...parseDelimited(text, '\t', config, signal), encoding }
-  return { ...parseJsonTable(text, ext, config, signal), encoding }
+  if (info.format === 'csv') return { ...parseDelimited(text, ',', config, signal), encoding, source }
+  if (info.format === 'tsv') return { ...parseDelimited(text, '\t', config, signal), encoding, source }
+  const syntheticExtension = info.format === 'jsonl' ? '.jsonl' : '.json'
+  return { ...parseJsonTable(text, syntheticExtension, config, signal), encoding, source }
 }
 
 /**
@@ -473,17 +634,31 @@ export async function loadTable(absolutePath: string, config: ResolvedConfig, si
  * @returns the document root.
  */
 export async function loadDocument(absolutePath: string, config: ResolvedConfig, signal?: AbortSignal): Promise<DocumentRoot> {
-  const ext = path.extname(absolutePath).toLowerCase()
-  if (ext === '.json') {
-    const { text } = await readDatasetFile(absolutePath, config, signal)
-    return { kind: 'json', value: parseJsonDocument(text) }
+  const info = matchDatasetExtension(absolutePath)
+  if (info === undefined) {
+    throw new DatasetError('unsupported-format', `unsupported dataset extension in ${JSON.stringify(absolutePath)}`)
   }
-  if (ext === '.jsonl') {
-    const { text } = await readDatasetFile(absolutePath, config, signal)
-    return { kind: 'json', value: parseJsonLines(text) }
+  if (isOfficeFormat(info.format)) {
+    throw new DatasetError(
+      'unsupported-format',
+      `Office dataset ${JSON.stringify(path.basename(absolutePath))} requires the optional ctx.officeKit bridge`,
+    )
+  }
+  if (info.format === 'json') {
+    const { text, source } = await readDatasetFile(absolutePath, config, signal)
+    return { kind: 'json', value: parseJsonDocument(text), source }
+  }
+  if (info.format === 'jsonl') {
+    const { text, source } = await readDatasetFile(absolutePath, config, signal)
+    return { kind: 'json', value: parseJsonLines(text), source }
   }
   const table = await loadTable(absolutePath, config, signal)
-  return { kind: 'table', columns: table.columns, rows: table.rows }
+  return {
+    kind: 'table',
+    columns: table.columns,
+    rows: table.rows,
+    ...(table.source === undefined ? {} : { source: table.source }),
+  }
 }
 
 /**

@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Data Quality",
-    "description": "Stop making the model do the math — hand it a CSV and get back a profile, a clean dataset, and a report you can re-open."
+    "description": "Deterministic data profiling, cleaning, verification, schema contracts, quality gates, traceable reports, Office/gzip inputs, and optional Web cards for DeepSeek Harness."
   }
 }

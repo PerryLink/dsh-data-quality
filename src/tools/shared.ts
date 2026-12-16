@@ -6,17 +6,32 @@
  */
 
 import path from 'node:path'
+import type { Context } from '@deepseek-ai/cordis'
 import type { ToolExecution } from '@deepseek-ai/dsh-tools'
 import type { CleanRunReport } from '../service.ts'
+import type {} from '@deepseek-ai/dsh-working-directory'
 
 /**
  * The absolute workspace root a tool call resolves dataset paths against: the
- * calling agent's per-session cwd (mirroring the official fs tools). Non-agent
- * calls fail loud — there is no honest workspace to confine paths to.
+ * calling agent's current working directory (mirroring the official fs tools),
+ * with the immutable session header as a fallback when the optional
+ * working-directory service is absent. Non-agent calls fail loud — there is no
+ * honest workspace to confine paths to.
+ * @param ctx - plugin context used to look up the optional working-directory service.
  * @param exec - the tool-execution context.
  * @returns the absolute workspace root.
  */
-export function workspaceOf(exec: ToolExecution): string {
+export function workspaceOf(exec: ToolExecution, ctx?: Context): string {
+  const service = ctx?.get('workingDirectory')
+  if (service !== undefined && exec.agent !== undefined) {
+    try {
+      const current = service.get(exec.agent.session)
+      if (current.trim() !== '') return path.resolve(current)
+    } catch {
+      // A synthetic or unregistered session (tests, replay stubs) has no
+      // projection entry; fall back to the immutable header directory.
+    }
+  }
   const cwd = exec.agent?.session.header.cwd
   if (cwd === undefined) {
     throw new Error('data-quality tools require an agent-owned session workspace')
@@ -51,7 +66,7 @@ export function renderCleanText(report: CleanRunReport): string {
   if (report.dryRun) {
     lines.push('Dry run: no output file written and no report persisted; plan/preview above.')
   } else if (report.outputPath !== undefined) {
-    lines.push(`Wrote cleaned dataset to ${report.outputPath}`)
+    lines.push(`${report.replaced === true ? 'Replaced' : 'Wrote'} cleaned dataset at ${report.outputPath}`)
   } else {
     lines.push('No outputPath given: the source file was left untouched; preview below.')
   }

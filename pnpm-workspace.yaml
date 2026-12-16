@@ -10,4 +10,5 @@ minimumReleaseAgeExclude:
   - '@deepseek-ai/*'
 allowBuilds:
   esbuild: true
+  koffi: false
 verifyDepsBeforeRun: false

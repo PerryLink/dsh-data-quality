@@ -2,6 +2,34 @@
 
 ## [Unreleased]
 
+### Added
+
+- **Table schemas / data contracts.** `data_profile` and `data_verify` accept an inline `schema` or a workspace `schemaPath` (JSON). Schemas declare required/extra columns, semantic types, nullability, uniqueness, numeric bounds, string patterns, and enums; `data_profile` uses the contract for a real accuracy score, while `data_verify` returns per-check evidence and can run schema-only (omitting `rules`). Malformed schemas, conflicting selectors, missing files, and unsafe regexes fail loud with stable codes.
+- **Quality gates.** `data_verify` expectations can use `missingRate`, `duplicateRate`, `distinctCount`, `columnCount`, and `schemaConformance` in addition to the original metrics, with `<=`/`>=`/`<`/`>` comparator thresholds. `tolerance` remains equality-only and a threshold mismatch stays a normal `passed: false`.
+- **Workspace-aware citation verification.** New `ctx.dataQuality.verifyCitationsIn(workspace, request, options?)` resolves datasets inside the caller's session workspace (with an optional Office `sheet`); the original frozen `verifyCitations` method remains unchanged.
+- **Traceable reports.** Report records now carry `workspace`, `sourceSha256`/`sourceBytes`, `schemaSha256`, `schemaVersion`, and a per-provider `sequence`. The report key folds those identities in, so two workspaces with the same relative path and two runs at the same millisecond no longer collide. Titles, list filters (`workspace`/`dataset`/`since`), ordering, pagination, and optional per-kind retention (`maxReportsPerKind`) are available through the service, `data_report`, and `/data-quality`.
+- **Portable report artifacts.** `data_report` can render profile, clean, verify, and citations reports as self-contained HTML, either inline (legacy) or atomically written to a workspace `outputPath` and returned as `htmlPath`/`htmlBytes`. New service helpers `renderReportHtml` and `exportReportHtml` implement the same path for other plugins and `/data-quality html`.
+- **Profile depth.** Column cards now include numeric `sum`/`stddev`, date ranges/format counts, string length/whitespace summaries, and suspected missing-value sentinels (reported, never silently erased). `timelinessMaxAgeDays` extends the scorecard's timeliness definition beyond future-dated cells.
+- **Report comparison.** `compareReports(beforeKey, afterKey)` and `/data-quality diff` compare two profile reports (row/column/schema drift, duplicate-rate drift, scorecard deltas).
+- **Input/output formats.** Gzip-compressed `.csv.gz`/`.tsv.gz`/`.json.gz`/`.jsonl.gz` datasets (and gzip text output). `.xls`/`.xlsx`/`.ods` datasets use the optional `ctx.officeKit` bridge (xlsx→csv, optional `sheet`); without the bridge they fail with `OFFICE_UNAVAILABLE`.
+- **User and model surfaces.** Optional `/data-quality` command (list/latest/show/html/diff) and bundled `data-quality-workflow` skill, both mounted only when the corresponding host service exists. Optional Web client bundle (`dsh.client`, `exports["./client"]`) with keyed `tool.call.toolview` cards for all four tools, driven by durable `presentationMeta` projections.
+
+### Changed
+
+- **Host alignment.** devDependencies moved to `0.3.0-rc.3`; `dshWorkshop.compatibility.dshVersions` and the compat workflow now cover `0.3.0-rc.3` (plus the `0.2.2-rc.5` floor). README verification stamps were refreshed. `@deepseek-ai/dsh-error` and `@deepseek-ai/dsh-util-values` are declared peers.
+- **Workspace resolution** follows `ctx.workingDirectory` (with the immutable session header as fallback), so worktree/forge directory moves read and write the current checkout instead of the original project.
+- **Writes** go through the optional `ctx.fs` provider with the session's resolved sandbox policy, dispatch the host's `fs/write-intent` gate before writing, and emit `fs/observed`; without `ctx.fs` the writer uses a local temp-file + rename fallback. `data_clean` supports `ifExists: "fail"|"overwrite"` and reports `replaced`; output/HTML writes are atomic and workspace-confined.
+- **Local-only guidance.** All four tool descriptions and the bundled skill now state that paths and writes belong to the local host workspace; remote execution hosts are not supported. Client-card SSR tests cover missing metadata and legacy/partial report metadata; a real read-only sandbox-policy session test confirms `data_clean` writes are refused, and unit tests pin the `fs/write-intent` dispatch.
+- **Structured failures.** `DatasetError`, `CleanRuleError`, `VerifyRuleError`, `VerifyExpectationError`, `SchemaError`, and `DataQualityError` extend `HarnessError`; 0.3.0 exposes their stable `name`/`code` through `tool/result.error`. `coerce-type` boolean now produces real booleans, and clean logs count only changed cells.
+- **More honest report metadata.** Clean, verify, verify-citations, and clean-diff reports now carry `schemaVersion`; source identity and Office conversion metadata are included in profile/clean/verify/citations reports.
+- **Tooling.** Build now emits both `lib/index.js` and the lazy-CJS `lib/client.js`; artifact verification checks both. Tool metadata is marked concurrency-safe where read-only, and the profile/report tools expose compact presentation metadata.
+
+### Fixed
+
+- User-supplied regex rules and schema patterns are bounded (`MAX_REGEX_PATTERN_LENGTH`) and reject nested quantifiers such as `(a+)+$`; a rejected pattern is a rule/schema error, not an unbounded synchronous search.
+- Report storage no longer rewrites a report when a new run has the same millisecond and identity; keys include the provider sequence.
+- `README`/`SUMMARY`/AGENTS text and package metadata now say four tools (`data_report` included) instead of three.
+
 ## [0.3.36] - 2026-12-15
 
 ### Fixed
