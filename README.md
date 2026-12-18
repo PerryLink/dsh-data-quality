@@ -6,13 +6,13 @@
 
 # dsh-data-quality
 
-当前版本 `0.3.38`。
+当前版本 `0.3.39`。
 
 **让模型不再心算数据——一份工作区数据进去，拿回可回查的画像、清洗、核查、schema 契约与报告。**
 
 面向 DeepSeek Harness 的确定性数据质量插件：四个工具（画像/清洗/核查/报告）、schema 契约与质量门禁、可追溯报告、离线 HTML、命令与可选 Web 卡片，全部围绕 harness 进程内的纯 TypeScript 计算。
 
-最近一次核验：DeepSeek Harness `dsh-v0.3.0-rc.3`（2026-12-16）。
+最近一次核验：DeepSeek Harness `dsh-v0.3.0-rc.4`（2026-12-18）。
 
 [安装](#三步上手) · [配置](#配置) · [FAQ](#faq) · [简体中文](README.md) · [English](README-en.md) · [Español](README-es.md) · [Português](README-pt.md) · [हिन्दी](README-hi.md)
 
@@ -104,7 +104,7 @@ dsh plugin --profile <name> add dsh-data-quality
 - **`data_report` 工具** —— 回读持久化报告：按精确 `reportKey`，或按 `kind` 并带 `workspace`/`dataset`/`since` 过滤、排序与 limit/offset 分页。离线 HTML 渲染覆盖 profile、clean、verify、citations 报告；给出 `outputPath` 时原子写入工作区并返回 `htmlPath`/`htmlBytes`，不把整份 HTML 塞进模型上下文。
 - **可追溯的持久化报告** —— 每次 profile/clean/verify/citations 运行都写入 `data_quality` 存储域，记录 `workspace`、`sourceSha256`/`sourceBytes`、`schemaVersion`（所有报告类型）、相关时的 `schemaSha256`，以及 provider 级 `sequence`；`reportKey` 折叠了工作区/源/序号身份，因此同毫秒与多工作区不再互相覆盖。清洗报告同时持久化有界预览与契约摘要，并额外持久化 `clean-diff` 前后对比画像。可选 `maxReportsPerKind` 保留每类最新 N 份。
 - **输入广度与可选宿主集成** —— gzip 文本输入/输出；Office 工作簿（`.xls`/`.xlsx`/`.ods`）经可选 `ctx.officeKit` 桥转换（xlsx→csv，可指定 `sheet`）。工作区路径跟随 `ctx.workingDirectory`；写入走可选 `ctx.fs` provider 并遵守会话 sandbox policy，缺失时回退到原子写。`/data-quality` 命令（list/latest/show/html/diff）与 `data-quality-workflow` skill 仅在 `ctx.commands` / `ctx.skills` 存在时挂载。可选 Web 客户端 bundle 按持久化 `presentationMeta` 注册四个按工具名索引的 `tool.call.toolview` 卡片。
-- **会话事件** —— 在能安全承载的宿主上，运行会追加 `data-quality/profile` / `data-quality/clean` / `data-quality/verify` 事件（支持处带 `ignorable` 标记）。在当前 `0.3.0-rc.3` 线上，外部插件仍无法安全地给未知会话事件打 `ignorable`，因此按设计跳过 append——storage domain 报告始终是持久副本（见「已知限制」）。
+- **会话事件** —— 在能安全承载的宿主上，运行会追加 `data-quality/profile` / `data-quality/clean` / `data-quality/verify` 事件（支持处带 `ignorable` 标记）。在当前 `0.3.0-rc.4` 线上，外部插件仍无法安全地给未知会话事件打 `ignorable`，因此按设计跳过 append——storage domain 报告始终是持久副本（见「已知限制」）。
 
 ```text
 holdings.csv ──data_profile──▶ 报告 ──data_clean──▶ outputPath
@@ -321,7 +321,7 @@ profile patch 覆盖示例：
 
 ## 已知限制
 
-- **会话事件是自适应的。** 在当前 `0.3.0-rc.3` 线上，外部插件仍无法注册新的会话事件词汇或给未知事件打安全的 `ignorable` 标记；追加 `data-quality/*` 会有恢复拒读风险。因此插件仅在宿主认识该词汇或支持安全 `ignorable` append 时才追加；当前线上 storage domain 报告即持久记录。
+- **会话事件是自适应的。** 在当前 `0.3.0-rc.4` 线上，外部插件仍无法注册新的会话事件词汇或给未知事件打安全的 `ignorable` 标记；追加 `data-quality/*` 会有恢复拒读风险。因此插件仅在宿主认识该词汇或支持安全 `ignorable` append 时才追加；当前线上 storage domain 报告即持久记录。
 - **仅本地执行。** 四个工具读写宿主工作区与文件系统；未验证配置为非本地执行主机的会话。
 - **可选集成会明确降级。** 缺 `ctx.officeKit` 时 Office 输入以 `OFFICE_UNAVAILABLE` 失败；缺 `ctx.workingDirectory`、`ctx.fs`、`ctx.sandboxPolicy`、`ctx.commands` 或 `ctx.skills` 时对应能力跳过，或使用不可变会话 cwd / 本地回退写入。Web 卡片只是摘要投影；完整证据仍在工具文本与离线 HTML 中。
 - **Office 保真度** 取决于已安装的 OfficeKit/LibreOffice 转换（公式/日期系统/隐藏表语义）；插件校验并梳理桥返回的 CSV。
@@ -351,7 +351,7 @@ profile patch 覆盖示例：
 
 | 维度 | 状态 |
 |---|---|
-| Harness | 当前 `engines.dsh >=0.2.2-0 <0.4.0-0`，DSH peer 范围覆盖 `0.1.x` / `0.2.x` / `0.3.x`（`0.4` 被上界拒绝；精确范围见 `docs/compatibility.md`）；已在 DeepSeek Harness `dsh-v0.3.0-rc.3`（2026-12-16）核验：三把 typecheck 尺子、全量测试、构建与产物验证通过。该线上外部插件仍不能安全地给未知会话事件打 `ignorable`，因此自适应 append 门控保持跳过，storage-domain 报告仍是持久副本。 |
+| Harness | 当前 `engines.dsh >=0.2.2-0 <0.4.0-0`，DSH peer 范围覆盖 `0.1.x` / `0.2.x` / `0.3.x`（`0.4` 被上界拒绝；精确范围见 `docs/compatibility.md`）；已在 DeepSeek Harness `dsh-v0.3.0-rc.4`（2026-12-18）核验：三把 typecheck 尺子、全量测试、构建与产物验证通过。该线上外部插件仍不能安全地给未知会话事件打 `ignorable`，因此自适应 append 门控保持跳过，storage-domain 报告仍是持久副本。 |
 | Node | `^24.22.3 \|\| >=26.13.1` |
 | 包管理器 | `pnpm@11.7.0` |
 | 平台 | Windows / macOS / Linux（宿主插件；Web profile 可选加载 Web 卡片） |

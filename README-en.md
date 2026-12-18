@@ -6,13 +6,13 @@
 
 # dsh-data-quality
 
-Current version `0.3.38`.
+Current version `0.3.39`.
 
 **Stop making the model do the math — hand it a CSV and get back a profile, a clean dataset, and a report you can re-open.**
 
 A deterministic data-quality plugin for DeepSeek Harness: four tools, custom table schemas and quality gates, deterministic profiling/cleaning/verification, a six-dimension DAMA scorecard, traceable workspace-identified reports, optional command/skill/Web cards, and gzip/Office inputs — all computed in pure TypeScript inside the harness process.
 
-Last verified on DeepSeek Harness `dsh-v0.3.0-rc.3` (2026-12-16).
+Last verified on DeepSeek Harness `dsh-v0.3.0-rc.4` (2026-12-18).
 
 [Install](#three-step-setup) · [Configuration](#configuration) · [FAQ](#faq) · [简体中文](README.md) · [English](README-en.md) · [Español](README-es.md) · [Português](README-pt.md) · [हिन्दी](README-hi.md)
 
@@ -100,7 +100,7 @@ Give the model a workspace dataset (CSV/TSV/JSON/JSONL, their `.gz` variants, or
 - **`data_report` tool** — read persisted reports back: by exact `reportKey`, or by `kind` with `workspace`/`dataset`/`since` filters, ordering, and limit/offset pagination. Offline HTML rendering covers profile, clean, verify, and citations reports; give `outputPath` to write an atomic workspace file and return `htmlPath`/`htmlBytes` instead of putting the document into the model context.
 - **Durable, traceable reports** — every profile/clean/verify/citation run persists to the `data_quality` storage domain with `workspace`, `sourceSha256`/`sourceBytes`, `schemaVersion` (all report kinds), `schemaSha256` where relevant, and a per-provider `sequence`; the report key folds workspace/source/sequence identity in, so same-millisecond and multi-workspace collisions no longer overwrite reports. Clean reports also persist the bounded preview and contract summary; each clean run additionally persists a `clean-diff` before/after profile report. Optional `maxReportsPerKind` retention keeps the newest N per kind.
 - **Input breadth and optional host integration** — gzip text datasets and output; Office workbooks (`.xls`/`.xlsx`/`.ods`) via the optional `ctx.officeKit` bridge (xlsx→csv, optional `sheet`). Workspace paths follow `ctx.workingDirectory`; writes go through the optional `ctx.fs` provider with the session sandbox policy and an atomic fallback. A `/data-quality` command (list/latest/show/html/diff) and the `data-quality-workflow` skill mount only when `ctx.commands` / `ctx.skills` exist. The optional Web client bundle registers four keyed `tool.call.toolview` cards using durable `presentationMeta`.
-- **Session events** — on hosts that can carry them safely, runs append `data-quality/profile` / `data-quality/clean` / `data-quality/verify` events (with the `ignorable` marker where supported). On the published `0.3.0-rc.3` line an external plugin still cannot safely stamp unknown session events as ignorable, so the append is skipped by design — the storage-domain report is always the durable copy (see "Known limitations").
+- **Session events** — on hosts that can carry them safely, runs append `data-quality/profile` / `data-quality/clean` / `data-quality/verify` events (with the `ignorable` marker where supported). On the published `0.3.0-rc.4` line an external plugin still cannot safely stamp unknown session events as ignorable, so the append is skipped by design — the storage-domain report is always the durable copy (see "Known limitations").
 
 ```text
 holdings.csv ──data_profile──▶ report ──data_clean──▶ outputPath
@@ -327,7 +327,7 @@ No — the model does not do arithmetic here. Row counts, missing rates, quantil
 
 ## Known limitations
 
-- **Session events are adaptive.** On the published `0.3.0-rc.3` line an external plugin still cannot register a new session-event vocabulary or stamp the `ignorable` marker on unknown events, so appending `data-quality/*` would risk an unreadable restore. The plugin therefore appends only when the host knows the vocabulary or supports the safe `ignorable` append flag; on the current line the storage-domain report is the durable record.
+- **Session events are adaptive.** On the published `0.3.0-rc.4` line an external plugin still cannot register a new session-event vocabulary or stamp the `ignorable` marker on unknown events, so appending `data-quality/*` would risk an unreadable restore. The plugin therefore appends only when the host knows the vocabulary or supports the safe `ignorable` append flag; on the current line the storage-domain report is the durable record.
 - **Local execution only.** The four tools read/write the host workspace and filesystem; a session configured for a non-local execution host is not supported in this pass.
 - **Optional integrations degrade clearly.** Without `ctx.officeKit`, Office inputs fail with `OFFICE_UNAVAILABLE`; without `ctx.workingDirectory`, `ctx.fs`, `ctx.sandboxPolicy`, `ctx.commands`, or `ctx.skills`, the corresponding feature is skipped, the immutable session cwd is used, or the local fallback writer is used. The Web cards are a summary projection; complete evidence remains in the tool text and offline HTML.
 - **Office fidelity** follows the installed OfficeKit/LibreOffice conversion (formula/date-system/hidden-sheet semantics). The plugin validates and profiles the CSV the bridge returns.
@@ -357,7 +357,7 @@ Static evidence: this repository's historical `dsh-plugin-doctor` verification b
 
 | Surface | Status |
 |---|---|
-| Harness | Current `engines.dsh >=0.2.2-0 <0.4.0-0`; DSH peer ranges cover `0.1.x`, `0.2.x` and `0.3.x` (0.4 is rejected by the upper bound; exact ranges are in `docs/compatibility.md`); verified on DeepSeek Harness `dsh-v0.3.0-rc.3` (2026-12-16): three typecheck rulers, full test suite, build, and artifact verification pass. On this line an external plugin still cannot safely stamp unknown session events as ignorable, so the adaptive append gate still skips and the storage-domain report remains the durable copy. |
+| Harness | Current `engines.dsh >=0.2.2-0 <0.4.0-0`; DSH peer ranges cover `0.1.x`, `0.2.x` and `0.3.x` (0.4 is rejected by the upper bound; exact ranges are in `docs/compatibility.md`); verified on DeepSeek Harness `dsh-v0.3.0-rc.4` (2026-12-18): three typecheck rulers, full test suite, build, and artifact verification pass. On this line an external plugin still cannot safely stamp unknown session events as ignorable, so the adaptive append gate still skips and the storage-domain report remains the durable copy. |
 | Node | `^24.22.3 \|\| >=26.13.1` |
 | Package manager | `pnpm@11.7.0` |
 | Platform | Windows / macOS / Linux (host plugin; optional Web client cards in Web profiles) |

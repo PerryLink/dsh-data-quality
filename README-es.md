@@ -6,13 +6,13 @@
 
 # dsh-data-quality
 
-Versión actual `0.3.38`.
+Versión actual `0.3.39`.
 
 **Deja de hacer que el modelo calcule: dale un CSV y recibe un perfil, un dataset limpio y un informe que puedes reabrir.**
 
 Un plugin determinista de calidad de datos para DeepSeek Harness: cuatro herramientas, contratos de tabla personalizados y compuertas de calidad, perfilado/limpieza/verificación deterministas, un scorecard DAMA de seis dimensiones, informes rastreables identificados por workspace, comando/skill/tarjetas Web opcionales y entradas gzip/Office — todo calculado en TypeScript puro dentro del proceso del harness.
 
-Última verificación: DeepSeek Harness `dsh-v0.3.0-rc.3` (2026-12-16).
+Última verificación: DeepSeek Harness `dsh-v0.3.0-rc.4` (2026-12-18).
 
 [Instalar](#instalación-en-tres-pasos) · [Configuración](#configuración) · [FAQ](#faq) · [简体中文](README.md) · [English](README-en.md) · [Español](README-es.md) · [Português](README-pt.md) · [हिन्दी](README-hi.md)
 
@@ -100,7 +100,7 @@ Dale al modelo un dataset del workspace (CSV/TSV/JSON/JSONL, sus variantes `.gz`
 - **Herramienta `data_report`** — lee informes persistidos: por `reportKey` exacto, o por `kind` con filtros `workspace`/`dataset`/`since`, ordenación y paginación `limit`/`offset`. La representación HTML offline cubre informes de profile, clean, verify y citations; indica `outputPath` para escribir un archivo atómicamente en el workspace y devolver `htmlPath`/`htmlBytes` en lugar de poner el documento en el contexto del modelo.
 - **Informes duraderos y trazables** — cada ejecución de profile/clean/verify/citations se persiste en el dominio de almacenamiento `data_quality` con `workspace`, `sourceSha256`/`sourceBytes`, `schemaVersion` (en todos los tipos de informe), `schemaSha256` cuando corresponde y un `sequence` por proveedor; la clave del informe incorpora la identidad de workspace/origen/secuencia, así que las colisiones del mismo milisegundo y de múltiples workspaces ya no sobrescriben informes. Los informes de clean también persisten la vista previa acotada y el resumen de contrato; cada ejecución de clean persiste además un informe de perfil `clean-diff` antes/después. La retención opcional `maxReportsPerKind` conserva los N más recientes por tipo.
 - **Amplitud de entrada e integración opcional con el host** — datasets de texto gzip y salida; hojas de cálculo de Office (`.xls`/`.xlsx`/`.ods`) mediante el puente opcional `ctx.officeKit` (xlsx→csv, `sheet` opcional). Las rutas del workspace siguen `ctx.workingDirectory`; las escrituras pasan por el proveedor opcional `ctx.fs` con la política de sandbox de la sesión y un respaldo atómico. Un comando `/data-quality` (list/latest/show/html/diff) y la skill `data-quality-workflow` se montan solo cuando existen `ctx.commands` / `ctx.skills`. El bundle opcional del cliente Web registra cuatro tarjetas `tool.call.toolview` indexadas usando `presentationMeta` duradero.
-- **Eventos de sesión** — en hosts que pueden transportarlos con seguridad, las ejecuciones añaden eventos `data-quality/profile` / `data-quality/clean` / `data-quality/verify` (con la marca `ignorable` donde se admite). En la línea publicada `0.3.0-rc.3`, un plugin externo todavía no puede estampar de forma segura eventos de sesión desconocidos como ignorables, así que el append se omite por diseño — el informe del dominio de almacenamiento es siempre la copia duradera (véase «Limitaciones conocidas»).
+- **Eventos de sesión** — en hosts que pueden transportarlos con seguridad, las ejecuciones añaden eventos `data-quality/profile` / `data-quality/clean` / `data-quality/verify` (con la marca `ignorable` donde se admite). En la línea publicada `0.3.0-rc.4`, un plugin externo todavía no puede estampar de forma segura eventos de sesión desconocidos como ignorables, así que el append se omite por diseño — el informe del dominio de almacenamiento es siempre la copia duradera (véase «Limitaciones conocidas»).
 
 ```text
 holdings.csv ──data_profile──▶ informe ──data_clean──▶ outputPath
@@ -327,7 +327,7 @@ No: el modelo no hace aritmética aquí. Conteos de filas, tasas de faltantes, c
 
 ## Limitaciones conocidas
 
-- **Los eventos de sesión son adaptativos.** En la línea publicada `0.3.0-rc.3`, un plugin externo todavía no puede registrar un vocabulario nuevo de eventos de sesión ni estampar la marca `ignorable` en eventos desconocidos, así que añadir `data-quality/*` podría dejar el registro ilegible al restaurarlo. Por eso el plugin solo añade cuando el host conoce el vocabulario o soporta el flag `ignorable` seguro; en la línea actual el informe del dominio de almacenamiento es el registro duradero.
+- **Los eventos de sesión son adaptativos.** En la línea publicada `0.3.0-rc.4`, un plugin externo todavía no puede registrar un vocabulario nuevo de eventos de sesión ni estampar la marca `ignorable` en eventos desconocidos, así que añadir `data-quality/*` podría dejar el registro ilegible al restaurarlo. Por eso el plugin solo añade cuando el host conoce el vocabulario o soporta el flag `ignorable` seguro; en la línea actual el informe del dominio de almacenamiento es el registro duradero.
 - **Solo ejecución local.** Las cuatro herramientas leen/escriben el workspace y el sistema de archivos del host; una sesión configurada para un host de ejecución no local no está soportada en esta pasada.
 - **Las integraciones opcionales degradan de forma clara.** Sin `ctx.officeKit`, las entradas de Office fallan con `OFFICE_UNAVAILABLE`; sin `ctx.workingDirectory`, `ctx.fs`, `ctx.sandboxPolicy`, `ctx.commands` o `ctx.skills`, la función correspondiente se omite, se usa el cwd inmutable de la sesión o se usa el escritor local de respaldo. Las tarjetas Web son una proyección resumida; la evidencia completa permanece en el texto de la herramienta y en el HTML offline.
 - **La fidelidad de Office** sigue la conversión instalada de OfficeKit/LibreOffice (semántica de fórmulas/sistema de fechas/hojas ocultas). El plugin valida y perfila el CSV que devuelve el puente.
@@ -357,7 +357,7 @@ Evidencia estática: la insignia histórica de verificación de `dsh-plugin-doct
 
 | Superficie | Estado |
 |---|---|
-| Harness | Actual `engines.dsh >=0.2.2-0 <0.4.0-0`; los rangos peer de DSH cubren `0.1.x`, `0.2.x` y `0.3.x` (`0.4` queda rechazado por el límite superior; rangos exactos en `docs/compatibility.md`); verificado en DeepSeek Harness `dsh-v0.3.0-rc.3` (2026-12-16): tres reglas de typecheck, suite completa de pruebas, build y verificación de artefactos en verde. En esta línea un plugin externo todavía no puede estampar de forma segura eventos de sesión desconocidos como ignorables, así que la puerta adaptativa de append sigue omitiendo y el informe del dominio de almacenamiento sigue siendo la copia duradera. |
+| Harness | Actual `engines.dsh >=0.2.2-0 <0.4.0-0`; los rangos peer de DSH cubren `0.1.x`, `0.2.x` y `0.3.x` (`0.4` queda rechazado por el límite superior; rangos exactos en `docs/compatibility.md`); verificado en DeepSeek Harness `dsh-v0.3.0-rc.4` (2026-12-18): tres reglas de typecheck, suite completa de pruebas, build y verificación de artefactos en verde. En esta línea un plugin externo todavía no puede estampar de forma segura eventos de sesión desconocidos como ignorables, así que la puerta adaptativa de append sigue omitiendo y el informe del dominio de almacenamiento sigue siendo la copia duradera. |
 | Node | `^24.22.3 \|\| >=26.13.1` |
 | Gestor de paquetes | `pnpm@11.7.0` |
 | Plataforma | Windows / macOS / Linux (plugin de host; tarjetas Web opcionales en perfiles Web) |
