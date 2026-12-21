@@ -4,7 +4,7 @@
  * @module dsh-data-quality/version
  */
 /** The package version reported in persisted reports. */
-export declare const VERSION = "0.3.40";
+export declare const VERSION = "0.3.41";
 /**
  * Version of the persisted report schema. Bump it whenever a report's
  * canonical shape changes in a way old consumers cannot read (the durable

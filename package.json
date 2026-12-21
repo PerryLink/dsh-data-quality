@@ -5,7 +5,7 @@
     "type": "git",
     "url": "git+https://github.com/PerryLink/dsh-data-quality.git"
   },
-  "icon": "./icon.svg",
+  "icon": "icon.svg",
   "author": "dsh-data-quality contributors",
   "private": false,
   "type": "module",
@@ -203,8 +203,7 @@
     "type": "individual",
     "url": "https://github.com/sponsors/PerryLink"
   },
-  "version": "0.3.40",
-  "icon": "icon.svg",
+  "version": "0.3.41",
   "homepage": "https://github.com/PerryLink/dsh-data-quality#readme",
   "bugs": {
     "url": "https://github.com/PerryLink/dsh-data-quality/issues"

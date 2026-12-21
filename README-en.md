@@ -6,7 +6,7 @@
 
 # dsh-data-quality
 
-Current version `0.3.40`.
+Current version `0.3.41`.
 
 **Stop making the model do the math — hand it a CSV and get back a profile, a clean dataset, and a report you can re-open.**
 
