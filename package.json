@@ -177,7 +177,7 @@
     "react-dom": "^19.3.1",
     "vitest": "^3.2.7",
     "tsdown": "^0.23.1",
-    "typescript": "^5.9.3"
+    "typescript": "^7.0.2"
   },
   "scripts": {
     "coverage": "vitest run --coverage",
