@@ -95,6 +95,15 @@ dsh plugin --profile <name> add dsh-data-quality
 
 **卸载**：`dsh plugin --profile web remove dsh-data-quality`（或从 profile patch 删掉该行）。
 
+### 运行时开销与权限速览
+
+| 维度 | 说明 |
+|---|---|
+| 上下文与运行时面 | 注册 4 个确定性工具（`data_profile`/`data_clean`/`data_verify`/`data_report`）+ 可选 `/data-quality` 命令、`data-quality-workflow` 按需技能与 Web 工具卡片；离线 HTML 写盘返回 `reportKey`，不塞入上下文 |
+| 声明权限 | `filesystem:read`、`filesystem:write`、`session:read`、`session:write`、`native-code:none` |
+| 安全与计算边界 | 全链路进程内纯 TypeScript 确定性计算，清洗绝不覆盖源文件；写入优先走 `ctx.fs` 并遵守会话沙箱策略 |
+| 外联与供应链 | 零网络、零凭据、零模型调用、零遥测；零原生 C++ 编译依赖 |
+
 ## 核心能力
 
 - **`ctx.dataQuality` 服务** —— 其他插件可选消费的 Cordis 服务（`inject = ['dataQuality']`）。实现冻结的 `verifyCitations(request)` 契约，以及按会话工作区解析的 `verifyCitationsIn(workspace, request, options?)` 伴随方法：核查文档中引用的数字/字符串是否与数据集快照一致，数值按相对容差比较，状态为 `verified` / `mismatch` / `not-found` / `unverifiable`。另暴露工具背后的 profile/clean/verify 操作、`getReport` / `listReports`（过滤/排序/分页）、`renderReportHtml` / `exportReportHtml` 与 `compareReports`。

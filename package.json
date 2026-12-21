@@ -5,6 +5,7 @@
     "type": "git",
     "url": "git+https://github.com/PerryLink/dsh-data-quality.git"
   },
+  "icon": "./icon.svg",
   "author": "dsh-data-quality contributors",
   "private": false,
   "type": "module",
