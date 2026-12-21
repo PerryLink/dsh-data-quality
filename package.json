@@ -203,5 +203,9 @@
     "url": "https://github.com/sponsors/PerryLink"
   },
   "version": "0.3.40",
-  "icon": "icon.svg"
+  "icon": "icon.svg",
+  "homepage": "https://github.com/PerryLink/dsh-data-quality#readme",
+  "bugs": {
+    "url": "https://github.com/PerryLink/dsh-data-quality/issues"
+  }
 }
