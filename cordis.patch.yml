@@ -9,7 +9,7 @@
 # this patch mounts only the plugin row. A bare profile without dsh-base must
 # compose the storage stack itself.
 - insert:
-    - id: dsh-data-quality
+    - id: perrylink-data-quality
       name: dsh-data-quality
       config:
         # Master switch. On by default; `false` mounts nothing at all.

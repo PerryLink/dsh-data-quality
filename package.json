@@ -1,6 +1,6 @@
 {
   "name": "dsh-data-quality",
-  "description": "Deterministic data profiling, cleaning, verification, quality contracts, and report readback for DeepSeek Harness: a ctx.dataQuality capability seam (Service Definition / local Provider / tool Consumers) with data_profile, data_clean, data_verify, and data_report tools, custom table schemas and quality gates, a frozen cross-plugin verifyCitations contract, durable workspace-aware reports in a storage domain, an optional /data-quality command and data-quality-workflow skill, and optional Web tool cards.",
+  "description": "Deterministic data profiling, cleaning, verification, and quality gates for DeepSeek Harness: ctx.dataQuality service seam, data_profile/clean/verify/report tools, cross-plugin verifyCitations contract, durable reports, and Web tool cards.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/PerryLink/dsh-data-quality.git"
@@ -27,7 +27,6 @@
     "cordis.patch.yml",
     "CHANGELOG.md",
     "SECURITY.md",
-    "SUMMARY.md",
     "THIRD_PARTY_NOTICES.md",
     "README.md",
     "README-en.md",
@@ -122,8 +121,8 @@
     "data-verification"
   ],
   "engines": {
-    "node": "^24.22.3 || >=26.13.1",
-    "dsh": ">=0.2.2-0 <0.4.0-0"
+    "node": ">=24.9.0 <25",
+    "dsh": ">=0.3.0-rc.4 <0.4.0-0"
   },
   "packageManager": "pnpm@11.7.0",
   "peerDependencies": {
