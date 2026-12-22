@@ -1,6 +1,7 @@
 {
   "meta": {
     "title": "数据质量",
-    "description": "面向 DeepSeek Harness 的确定性数据质量插件：四个工具、schema 契约、质量门禁、可追溯报告、Office/gzip 输入与可选 Web 卡片。"
+    "description": "面向 DeepSeek Harness 的确定性数据质量插件：四个工具、schema 契约、质量门禁、可追溯报告、Office/gzip 输入与可选 Web 卡片。",
+    "detail": "README.md"
   }
 }

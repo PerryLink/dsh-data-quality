@@ -1,6 +1,7 @@
 {
   "meta": {
     "title": "Data Quality",
-    "description": "Deterministic data profiling, cleaning, verification, schema contracts, quality gates, traceable reports, Office/gzip inputs, and optional Web cards for DeepSeek Harness."
+    "description": "Deterministic data profiling, cleaning, verification, schema contracts, quality gates, traceable reports, Office/gzip inputs, and optional Web cards for DeepSeek Harness.",
+    "detail": "README-en.md"
   }
 }

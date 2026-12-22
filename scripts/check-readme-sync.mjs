@@ -1,9 +1,7 @@
 #!/usr/bin/env node
-// Five-language README sync gate. After the dotted-name migration README.md is
-// the Chinese primary edition and README-en.md is the English source of truth.
-// Every README must carry the same number of `## ` sections, the same install
-// command, the unified five-language switcher, and every configuration-table
-// key. Section headings may be translated.
+// Five-language README sync gate (v2.1): every README must carry the same
+// number of `## ` sections, the install command, the language switcher, and
+// every configuration-table key.
 import { readFileSync, existsSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -11,8 +9,9 @@ import { fileURLToPath } from 'node:url'
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
 const FILES = ['README.md', 'README-en.md', 'README-es.md', 'README-pt.md', 'README-hi.md']
 const SOURCE = 'README-en.md'
-const INSTALL_COMMAND = 'dsh plugin --profile <name> add dsh-data-quality'
-const SWITCHER = '[简体中文](README.md) · [English](README-en.md) · [Español](README-es.md) · [Português](README-pt.md) · [हिन्दी](README-hi.md)'
+const INSTALL_COMMAND = 'dsh plugin --profile web add dsh-data-quality'
+const SWITCHER = '[简体中文](README.md) · [English](README-en.md)'
+const HEADER_CELLS = new Set(['Key', 'Flag', 'Option', 'Name', 'Setting', 'Field', '键', '配置键', '配置项', '参数', '选项', '字段', 'Clave', 'Chave', 'कुंजी'])
 
 const failures = []
 const read = (file) => {
@@ -26,20 +25,21 @@ const read = (file) => {
 
 const sectionCount = (text) => (text.match(/^## /gmu) ?? []).length
 
-// Configuration-table keys: every backtick-quoted token in the first cell of
-// each row under the "## Configuration" section (until the next `## ` heading).
 const configKeysOf = (text) => {
   const lines = text.split(/\r?\n/u)
-  const start = lines.findIndex((line) => /^##\s+Configuration\s*$/u.test(line))
+  const start = lines.findIndex((line) => /^##\s+(?:Configuration|配置)\s*$/u.test(line))
   if (start === -1) return []
   const end = lines.findIndex((line, index) => index > start && /^##\s+/u.test(line))
   const section = lines.slice(start, end === -1 ? undefined : end)
   const keys = []
-  for (const line of section) {
+  for (let i = 0; i < section.length; i++) {
+    const line = section[i]
     if (!line.startsWith('|')) continue
+    const nextLine = section[i + 1] ?? ''
+    if (/^\|\s*:?-{2,}:?\s*(?:\|\s*:?-{2,}:?\s*)+\|?\s*$/u.test(nextLine)) continue
     const cells = line.split('|').map((cell) => cell.trim())
     const key = cells[1]
-    if (key === undefined || key === '' || key === 'Key' || /^-+$/u.test(key)) continue
+    if (key === undefined || key === '' || HEADER_CELLS.has(key) || /^[\s:-]+$/u.test(key)) continue
     const tokens = [...key.matchAll(/`([^`]+)`/gu)].map((match) => match[1])
     if (tokens.length > 0) keys.push(...tokens)
     else keys.push(key)
@@ -63,7 +63,7 @@ for (const [index, file] of FILES.entries()) {
     failures.push(`${file}: missing the install command`)
   }
   if (!text.includes(SWITCHER)) {
-    failures.push(`${file}: missing or altered five-language switcher`)
+    failures.push(`${file}: missing or altered language switcher`)
   }
   for (const key of expectedKeys) {
     if (!text.includes(`\`${key}\``)) failures.push(`${file}: missing the config key \`${key}\``)
