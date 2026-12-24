@@ -82,7 +82,7 @@ A continuación se listan las 7 claves de configuración más comunes. Para las 
 ## Compatibilidad
 
 <!-- automd:compat -->
-DSH `>=0.3.0-rc.4 <0.4.0-0` · Node `>=24.22.3 || >=26.13.1` · Protocol `harness-profile` · License `Apache-2.0`
+DSH `>=0.4.0-alpha.1 <0.5.0-0` · Node `>=24.22.3 || >=26.13.1` · Protocol `harness-profile` · License `Apache-2.0`
 <!-- automd:compat -->
 
 ## Extensiones y uso avanzado
