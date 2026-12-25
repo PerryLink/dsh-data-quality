@@ -82,7 +82,7 @@ dsh plugin --profile web add dsh-data-quality
 ## संगतता
 
 <!-- automd:compat -->
-DSH `>=0.3.0-rc.4 <0.4.0-0` · Node `>=24.22.3 || >=26.13.1` · Protocol `harness-profile` · License `Apache-2.0`
+DSH `>=0.3.0-rc.4 <0.5.0-0` · Node `>=24.22.3 || >=26.13.1` · Protocol `harness-profile` · License `Apache-2.0`
 <!-- automd:compat -->
 
 ## एक्सटेंशन और उन्नत उपयोग
