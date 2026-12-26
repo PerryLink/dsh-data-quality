@@ -33,7 +33,7 @@ dsh plugin --profile web add dsh-data-quality
 ```
 
 2. Restart the DSH profile.
-3. Run `/data-quality` or ask the model to invoke `data_profile` on a workspace dataset, then follow up with `data_clean`, `data_verify`, or `data_report`.
+3. Try a first prompt in chat: `/data-quality Run data_profile on ./data/sales.csv to generate a 6-dimension DAMA scorecard and flag dirty rows`, then follow up with `data_clean`, `data_verify`, or `data_report`.
 
 ## Core Capabilities
 

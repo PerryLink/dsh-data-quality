@@ -33,7 +33,7 @@ dsh plugin --profile web add dsh-data-quality
 ```
 
 2. 重启对应的 DSH profile。
-3. 在会话中对工作区数据文件运行 `/data-quality` 或让模型调用 `data_profile` 生成画像与 DAMA 计分卡，再按需执行 `data_clean`、`data_verify` 或 `data_report`。
+3. 在会话中直接试一句：`/data-quality 对 ./data/sales.csv 运行 data_profile 生成六维 DAMA 计分卡并指出异常行`，随后可按需继续执行 `data_clean`、`data_verify` 或 `data_report`。
 
 ## 核心能力
 
