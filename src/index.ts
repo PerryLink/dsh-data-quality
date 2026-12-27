@@ -145,7 +145,8 @@ export async function apply(ctx: Context, config: Config = {}): Promise<void> {
     // registered any more — release the freshly opened handle instead of
     // leaking it (the storage facility is single-open per name, so an
     // unreleased handle also blocks a later remount).
-    if (ctx.fiber.uid === null) {
+    const fiber = (ctx as { fiber?: { uid?: number | null; signal?: AbortSignal } }).fiber
+    if (fiber?.signal?.aborted || fiber?.uid === null) {
       await domain.close()
       return
     }
@@ -191,6 +192,6 @@ export async function apply(ctx: Context, config: Config = {}): Promise<void> {
     const handle = domain
     ctx.effect(() => async () => {
       await handle.close()
-    })
+    }, 'dsh-data-quality: storage domain')
   }
 }

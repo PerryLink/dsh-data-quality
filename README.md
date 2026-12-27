@@ -20,6 +20,11 @@ dsh plugin --profile web add dsh-data-quality
 > npm 累计下载量：**18,909**（2026-08-19 至 2026-12-21，[官方 API 核验](https://api.npmjs.org/downloads/point/2026-08-19:2026-12-21/dsh-data-quality)；npm 官方口径，含 CI/镜像/爬虫）
 <!-- /automd:npm-downloads -->
 
+
+### 装完后第一句试试
+
+> 使用 dsh-data-quality 对当前工作区执行一次快速检查并输出结构化摘要。
+
 ## 简介
 
 `dsh-data-quality` 是面向 DeepSeek Harness 的确定性数据质量插件。所有统计、去重、schema 契约核查与六维 DAMA 计分均在宿主进程内以纯 TypeScript 完成，避免模型心算表格数据，并提供 4 个专用工具、`/data-quality` 命令、`data-quality-workflow` 技能、`ctx.dataQuality` 服务接口与离线 HTML 报告导出。
@@ -34,6 +39,11 @@ dsh plugin --profile web add dsh-data-quality
 
 2. 重启对应的 DSH profile。
 3. 在会话中直接试一句：`/data-quality 对 ./data/sales.csv 运行 data_profile 生成六维 DAMA 计分卡并指出异常行`，随后可按需继续执行 `data_clean`、`data_verify` 或 `data_report`。
+
+
+### 从 DSH Desktop 市场安装
+
+所有 PerryLink 插件均可在 DSH Desktop 内置市场中浏览：**市场 → 来源 → 添加来源 → 粘贴** `https://perrylink-dsh-catalog.perrylink.workers.dev/catalog-source.json` **→ 选中**。安装仍需通过市场的 npm 身份校验与你的确认。
 
 ## 核心能力
 
@@ -82,7 +92,7 @@ dsh plugin --profile web add dsh-data-quality
 ## 兼容性
 
 <!-- automd:compat -->
-DSH `>=0.4.0-alpha.1 <0.5.0-0` · Node `>=24.22.3 || >=26.13.1` · 协议 `harness-profile` · 许可证 `Apache-2.0`
+DSH `>=0.4.0-rc.1 <0.5.0-0` · Node `>=24.22.3 || >=26.13.1` · 协议 `harness-profile` · 许可证 `Apache-2.0`
 <!-- automd:compat -->
 
 ## 扩展与进阶
