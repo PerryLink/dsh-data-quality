@@ -52,6 +52,38 @@ function isSandboxDenial(error: unknown): boolean {
     ((error as { code?: unknown }).code === 'FS_SANDBOX_DENIED' || (error as { code?: unknown }).code === 'SANDBOX_DENIED')
 }
 
+/** Cached detection of whether the host runs DSH >= 0.4.1-0 (requires `FsWriteOptions`). */
+let cachedUsesWriteOptions: Promise<boolean> | undefined
+
+function isAtLeast041(version: string): boolean {
+  const match = /^v?(\d+)\.(\d+)\.(\d+)/.exec(version.trim())
+  if (match === null) return false
+  const major = Number(match[1])
+  const minor = Number(match[2])
+  const patch = Number(match[3])
+  return major > 0 || minor > 4 || (minor === 4 && patch >= 1)
+}
+
+async function hostUsesFsWriteOptions(): Promise<boolean> {
+  const envVersion = process.env.DSH_RUNTIME_VERSION
+  if (typeof envVersion === 'string' && envVersion.trim().length > 0) {
+    return isAtLeast041(envVersion)
+  }
+  if (cachedUsesWriteOptions === undefined) {
+    cachedUsesWriteOptions = (async () => {
+      try {
+        const bootSpec = '@deepseek-ai/dsh-app-boot'
+        const mod = (await import(bootSpec)) as { getDshRuntimeVersion?: () => string | undefined }
+        const ver = typeof mod.getDshRuntimeVersion === 'function' ? mod.getDshRuntimeVersion() : undefined
+        return typeof ver === 'string' ? isAtLeast041(ver) : false
+      } catch {
+        return false
+      }
+    })()
+  }
+  return cachedUsesWriteOptions
+}
+
 /**
  * Write one file atomically inside a workspace.
  * @param ctx - plugin context (optional fs/sandbox-policy lookups).
@@ -105,9 +137,15 @@ export async function writeWorkspaceFile(ctx: Context, request: WorkspaceWriteRe
     const writeIntent = await ctx.waterfall('fs/write-intent', target, request.actor, () => undefined)
     await mkdir(path.dirname(request.absolutePath), { recursive: true })
     try {
+      const usesWriteOptions = await hostUsesFsWriteOptions()
+      const writeArg = (
+        usesWriteOptions
+          ? { createMode: 0o644, ...(writeIntent === undefined ? {} : { expected: writeIntent }) }
+          : writeIntent
+      ) as unknown as Parameters<typeof fsService.writeText>[2]
       const outcome = request.bytes === undefined
-        ? await fsService.writeText(target, request.text ?? '', writeIntent, request.signal, policy)
-        : await fsService.writeBytes(target, request.bytes, writeIntent, request.signal, policy)
+        ? await fsService.writeText(target, request.text ?? '', writeArg, request.signal, policy)
+        : await fsService.writeBytes(target, request.bytes, writeArg as unknown as Parameters<typeof fsService.writeBytes>[2], request.signal, policy)
       ctx.emit('fs/observed', target, { kind: 'present', version: outcome.version }, request.actor)
     } catch (error) {
       if (isSandboxDenial(error)) {
