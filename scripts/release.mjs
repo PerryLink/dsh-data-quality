@@ -43,6 +43,7 @@ function run(command, args) {
   execFileSync(command, args, {
     cwd: root,
     stdio: 'inherit',
+    windowsHide: true,
     // On Windows pnpm resolves through a .cmd shim, which CreateProcess alone
     // cannot launch (ENOENT/EINVAL); go through the platform shell there.
     shell: process.platform === 'win32',
@@ -50,7 +51,7 @@ function run(command, args) {
 }
 
 function git(...args) {
-  return execFileSync('git', args, { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8' }).trim()
+  return execFileSync('git', args, { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8', windowsHide: true }).trim()
 }
 
 // 1. A clean tree keeps the release commit exactly the version bump + stamp.

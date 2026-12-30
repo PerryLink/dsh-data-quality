@@ -52,36 +52,74 @@ function isSandboxDenial(error: unknown): boolean {
     ((error as { code?: unknown }).code === 'FS_SANDBOX_DENIED' || (error as { code?: unknown }).code === 'SANDBOX_DENIED')
 }
 
-/** Cached detection of whether the host runs DSH >= 0.4.1-0 (requires `FsWriteOptions`). */
-let cachedUsesWriteOptions: Promise<boolean> | undefined
+/** Cached resolved DSH >= 0.4.1-alpha.1 result (only cached on verified version, never on lookup failure). */
+let cachedUsesWriteOptions: boolean | undefined
 
-function isAtLeast041(version: string): boolean {
-  const match = /^v?(\d+)\.(\d+)\.(\d+)/.exec(version.trim())
-  if (match === null) return false
-  const major = Number(match[1])
-  const minor = Number(match[2])
-  const patch = Number(match[3])
-  return major > 0 || minor > 4 || (minor === 4 && patch >= 1)
+function parseSemver(version: string): { major: number; minor: number; patch: number; pre: readonly (number | string)[] } | null {
+  const m = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/.exec(version.trim())
+  if (m === null) return null
+  const pre = m[4] === undefined
+    ? []
+    : m[4].split('.').map((p) => (/^\d+$/.test(p) ? Number(p) : p))
+  return { major: Number(m[1]), minor: Number(m[2]), patch: Number(m[3]), pre }
 }
 
-async function hostUsesFsWriteOptions(): Promise<boolean> {
+/** Strict SemVer comparison: true iff `version >= 0.4.1-alpha.1` (distinguishes `0.4.1-alpha.0 < 0.4.1-alpha.1 < 0.4.1`). */
+function isAtLeast041Alpha1(version: string): boolean {
+  const v = parseSemver(version)
+  if (v === null) return false
+  if (v.major !== 0) return v.major > 0
+  if (v.minor !== 4) return v.minor > 4
+  if (v.patch !== 1) return v.patch > 1
+  if (v.pre.length === 0) return true
+  const floor: readonly (number | string)[] = ['alpha', 1]
+  const len = Math.max(v.pre.length, floor.length)
+  for (let i = 0; i < len; i++) {
+    if (i >= v.pre.length) return false
+    if (i >= floor.length) return true
+    const a = v.pre[i]!
+    const b = floor[i]!
+    if (a === b) continue
+    if (typeof a === 'number' && typeof b === 'number') return a > b
+    if (typeof a === 'number') return false
+    if (typeof b === 'number') return true
+    return a > b
+  }
+  return true
+}
+
+function readProfileRuntimeVersion(ctx?: Context): string | undefined {
+  const profile = (ctx as { get?: (k: string) => unknown } | undefined)?.get?.('profileContext') as
+    | { runtimeVersion?: unknown; dshVersion?: unknown; version?: unknown }
+    | undefined
+  for (const candidate of [profile?.runtimeVersion, profile?.dshVersion, profile?.version]) {
+    if (typeof candidate === 'string' && candidate.trim().length > 0) return candidate
+  }
+  return undefined
+}
+
+async function hostUsesFsWriteOptions(ctx?: Context): Promise<boolean> {
   const envVersion = process.env.DSH_RUNTIME_VERSION
   if (typeof envVersion === 'string' && envVersion.trim().length > 0) {
-    return isAtLeast041(envVersion)
+    return isAtLeast041Alpha1(envVersion)
   }
-  if (cachedUsesWriteOptions === undefined) {
-    cachedUsesWriteOptions = (async () => {
-      try {
-        const bootSpec = '@deepseek-ai/dsh-app-boot'
-        const mod = (await import(bootSpec)) as { getDshRuntimeVersion?: () => string | undefined }
-        const ver = typeof mod.getDshRuntimeVersion === 'function' ? mod.getDshRuntimeVersion() : undefined
-        return typeof ver === 'string' ? isAtLeast041(ver) : false
-      } catch {
-        return false
-      }
-    })()
+  const profileVer = readProfileRuntimeVersion(ctx)
+  if (profileVer !== undefined) {
+    return isAtLeast041Alpha1(profileVer)
   }
-  return cachedUsesWriteOptions
+  if (cachedUsesWriteOptions !== undefined) return cachedUsesWriteOptions
+  try {
+    const bootSpec = '@deepseek-ai/dsh-app-boot'
+    const mod = (await import(bootSpec)) as { getDshRuntimeVersion?: () => string | undefined }
+    const ver = typeof mod.getDshRuntimeVersion === 'function' ? mod.getDshRuntimeVersion() : undefined
+    if (typeof ver === 'string' && ver.trim().length > 0) {
+      cachedUsesWriteOptions = isAtLeast041Alpha1(ver)
+      return cachedUsesWriteOptions
+    }
+  } catch {
+    // Do not poison cache with false under pnpm strict isolation.
+  }
+  return false
 }
 
 /**
@@ -137,7 +175,7 @@ export async function writeWorkspaceFile(ctx: Context, request: WorkspaceWriteRe
     const writeIntent = await ctx.waterfall('fs/write-intent', target, request.actor, () => undefined)
     await mkdir(path.dirname(request.absolutePath), { recursive: true })
     try {
-      const usesWriteOptions = await hostUsesFsWriteOptions()
+      const usesWriteOptions = await hostUsesFsWriteOptions(ctx)
       const writeArg = (
         usesWriteOptions
           ? { createMode: 0o644, ...(writeIntent === undefined ? {} : { expected: writeIntent }) }

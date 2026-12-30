@@ -130,6 +130,8 @@ export { REPORT_KINDS, type ReportKind, type ReportListOptions } from './store.t
  * @param config - raw plugin config.
  */
 export async function apply(ctx: Context, config: Config = {}): Promise<void> {
+  const fiber = (ctx as { fiber?: { isDisposed?: boolean; uid?: number | null; signal?: AbortSignal } }).fiber
+  if (fiber?.isDisposed || fiber?.signal?.aborted || fiber?.uid === null) return
   const resolved = resolveConfig(config)
   const logger = ctx.logger('data-quality')
   if (!resolved.enabled) {
@@ -145,8 +147,7 @@ export async function apply(ctx: Context, config: Config = {}): Promise<void> {
     // registered any more — release the freshly opened handle instead of
     // leaking it (the storage facility is single-open per name, so an
     // unreleased handle also blocks a later remount).
-    const fiber = (ctx as { fiber?: { uid?: number | null; signal?: AbortSignal } }).fiber
-    if (fiber?.signal?.aborted || fiber?.uid === null) {
+    if (fiber?.isDisposed || fiber?.signal?.aborted || fiber?.uid === null) {
       await domain.close()
       return
     }
@@ -181,9 +182,13 @@ export async function apply(ctx: Context, config: Config = {}): Promise<void> {
     }
   }, 'dsh-data-quality: tools')
   ctx.inject(['skills'], (child) => {
+    const childFiber = (child as { fiber?: { isDisposed?: boolean; signal?: AbortSignal } }).fiber
+    if (fiber?.isDisposed || fiber?.signal?.aborted || childFiber?.isDisposed || childFiber?.signal?.aborted) return
     registerDataQualitySkill(child)
   })
   ctx.inject(['commands'], (child) => {
+    const childFiber = (child as { fiber?: { isDisposed?: boolean; signal?: AbortSignal } }).fiber
+    if (fiber?.isDisposed || fiber?.signal?.aborted || childFiber?.isDisposed || childFiber?.signal?.aborted) return
     registerDataQualityCommand(child, service)
   })
   logger.info(`dsh-data-quality ${VERSION} mounted: ctx.dataQuality + data_profile/data_clean/data_verify/data_report`)

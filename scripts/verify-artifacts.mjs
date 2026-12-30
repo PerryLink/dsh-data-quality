@@ -20,8 +20,8 @@ for (const rel of required) {
 }
 
 // 1. Syntax-check the host bundle (plain Node parse; no execution).
-execFileSync(process.execPath, ['--check', path.join(root, 'lib/index.js')], { stdio: 'inherit' })
-execFileSync(process.execPath, ['--check', path.join(root, 'lib/client.js')], { stdio: 'inherit' })
+execFileSync(process.execPath, ['--check', path.join(root, 'lib/index.js')], { stdio: 'inherit', windowsHide: true })
+execFileSync(process.execPath, ['--check', path.join(root, 'lib/client.js')], { stdio: 'inherit', windowsHide: true })
 
 const client = readFileSync(path.join(root, 'lib/client.js'), 'utf8')
 if (!client.includes("window.__ModuleLoader__.load({ id: 'dsh-data-quality'")) {
